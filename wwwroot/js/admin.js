@@ -231,6 +231,8 @@ const detailMessage = document.getElementById("detailMessage");
 const adminStudentForm = document.getElementById("adminStudentForm");
 const completeAdminDocument = document.getElementById("completeAdminDocument");
 const deleteAdminDocument = document.getElementById("deleteAdminDocument");
+const approveStudentProfile = document.getElementById("approveStudentProfile");
+const requestProfileCorrection = document.getElementById("requestProfileCorrection");
 let selectedDocumentId = null;
 
 registeredNumberSearch?.addEventListener("input", () => {
@@ -320,7 +322,7 @@ async function showStudentDetails(studentId) {
             data.profile.fullName || data.userName;
         document.getElementById("detailDocumentStatus").textContent = data.documentName
             ? `${data.documentName} — ${data.documentStatus}`
-            : "Ek-16 belgesi yüklenmedi.";
+            : data.profileStatusText;
         selectedDocumentId = data.documentId;
         deleteAdminDocument.disabled = !data.documentId;
         fillAdminForm(data.profile);
@@ -334,6 +336,8 @@ async function showStudentDetails(studentId) {
                 ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi yüklenmedi.");
 
         completeAdminDocument.disabled = !data.canComplete;
+        approveStudentProfile.disabled = !data.canApproveProfile;
+        requestProfileCorrection.disabled = !data.canRequestCorrection;
         detailMessage.textContent = "";
         detailPanel.scrollIntoView({ block: "start" });
     } catch (error) {
@@ -404,6 +408,33 @@ async function runDocumentAction(button, url, confirmationMessage = "") {
         button.disabled = false;
     }
 }
+
+async function runProfileAction(button, url) {
+    const studentId = document.getElementById("adminStudentId").value;
+    if (!studentId) return;
+
+    button.disabled = true;
+    const data = new FormData();
+    data.append("studentId", studentId);
+    data.append("__RequestVerificationToken",
+        adminStudentForm.querySelector("input[name='__RequestVerificationToken']").value);
+
+    try {
+        await postAdminAction(url, data);
+        location.reload();
+    } catch (error) {
+        detailMessage.textContent = error.message;
+        button.disabled = false;
+    }
+}
+
+approveStudentProfile?.addEventListener("click", () => {
+    runProfileAction(approveStudentProfile, "/Admin/ApproveProfile");
+});
+
+requestProfileCorrection?.addEventListener("click", () => {
+    runProfileAction(requestProfileCorrection, "/Admin/RequestProfileCorrection");
+});
 
 completeAdminDocument?.addEventListener("click", () => {
     runDocumentAction(completeAdminDocument, "/Admin/CompleteDocument");

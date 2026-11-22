@@ -54,7 +54,7 @@ namespace StajYonetimSistemi.Controllers
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             var student = database.Students.Find(userId);
 
-            if (student == null || string.IsNullOrWhiteSpace(student.StudentNumber))
+            if (student == null)
             {
                 return NotFound("Öğrenci bilgileri henüz kaydedilmedi.");
             }
@@ -74,23 +74,112 @@ namespace StajYonetimSistemi.Controllers
             profile.PreviousInternshipDays = student.PreviousInternshipDays;
             profile.HealthAidStatus = student.HealthAidStatus;
 
-            // Son yüklemede girilen staj bilgilerini getirme
-            Document? lastDocument = database.Documents
+            Document? savedForm = database.Documents
                 .Where(document => document.StudentId == userId)
                 .OrderByDescending(document => document.UploadedAt)
                 .ThenByDescending(document => document.Id)
                 .FirstOrDefault();
 
-            if (lastDocument != null)
+            profile.InternshipStartDate = savedForm?.InternshipStartDate ?? DateTime.MinValue;
+            profile.InternshipEndDate = savedForm?.InternshipEndDate ?? DateTime.MinValue;
+            profile.InternshipDays = (savedForm?.WeeklyWorkDays ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .ToList();
+
+            return Json(new { profile, profileStatus = GetProfileStatus(savedForm) });
+        }
+
+        // Öğrenci bilgi formunu belgeden ayrı kaydetme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveProfile(
+            [FromForm] StudentProfileForm form,
+            CancellationToken cancellationToken)
+        {
+            if (!ModelState.IsValid || form.BirthDate == DateTime.MinValue ||
+                form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
+                return BadRequest("Öğrenci bilgilerini kontrol edin.");
+
+            form.FullName = form.FullName.Trim();
+            form.StudentNumber = form.StudentNumber.Trim();
+            form.IdentityNumber = form.IdentityNumber.Trim();
+            form.Nationality = form.Nationality.Trim();
+            form.Address = form.Address.Trim();
+            form.Department = form.Department.Trim();
+            form.AcademicYear = form.AcademicYear.Trim();
+            form.Email = form.Email.Trim();
+            form.PhoneNumber = form.PhoneNumber.Trim();
+
+            if (new EmailAddressAttribute().IsValid(form.Email) == false ||
+                form.PreviousInternshipDays < 0 ||
+                new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,
+                    form.Address, form.Department, form.AcademicYear, form.Email, form.PhoneNumber }
+                    .Any(string.IsNullOrWhiteSpace))
+                return BadRequest("Zorunlu alanları ve e-posta adresini kontrol edin.");
+
+            if (form.InternshipStartDate == DateTime.MinValue ||
+                form.InternshipEndDate == DateTime.MinValue ||
+                form.InternshipEndDate < form.InternshipStartDate)
+                return BadRequest("Staj başlangıç ve bitiş tarihlerini kontrol edin.");
+
+            string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+            if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
+                form.InternshipDays.Any(day => !allowedDays.Contains(day)))
+                return BadRequest("En az bir geçerli staj günü seçin.");
+
+            int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
+            Student? student = await database.Students.FindAsync(
+                new object[] { userId }, cancellationToken);
+            if (student == null)
+                return NotFound("Öğrenci hesabı bulunamadı.");
+
+            bool hasCompletedDocument = await database.Documents.AnyAsync(item =>
+                item.StudentId == userId && item.Status == DocumentStatus.Completed,
+                cancellationToken);
+            if (hasCompletedDocument)
+                return Conflict("Tamamlanan başvurunun bilgileri öğrenci tarafından değiştirilemez.");
+
+            bool duplicateStudent = await database.Students.AnyAsync(item =>
+                item.Id != userId &&
+                (item.StudentNumber == form.StudentNumber || item.IdentityNumber == form.IdentityNumber),
+                cancellationToken);
+            bool duplicateEmail = await database.Users.AnyAsync(item =>
+                item.Id != userId && item.Email == form.Email, cancellationToken);
+            if (duplicateStudent || duplicateEmail)
+                return Conflict("Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
+
+            student.FullName = form.FullName;
+            student.StudentNumber = form.StudentNumber;
+            student.IdentityNumber = form.IdentityNumber;
+            student.Nationality = form.Nationality;
+            student.BirthDate = form.BirthDate;
+            student.Address = form.Address;
+            student.PhoneNumber = form.PhoneNumber;
+            student.Department = form.Department;
+            student.AcademicYear = form.AcademicYear;
+            student.PreviousInternshipDays = form.PreviousInternshipDays;
+            student.HealthAidStatus = form.HealthAidStatus;
+            student.Email = form.Email;
+
+            Document? savedForm = await database.Documents
+                .Where(document => document.StudentId == userId)
+                .OrderByDescending(document => document.UploadedAt)
+                .ThenByDescending(document => document.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (savedForm == null)
             {
-                profile.InternshipStartDate = lastDocument.InternshipStartDate.GetValueOrDefault();
-                profile.InternshipEndDate = lastDocument.InternshipEndDate.GetValueOrDefault();
-                profile.InternshipDays = lastDocument.WeeklyWorkDays
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .ToList();
+                savedForm = new Document();
+                savedForm.StudentId = userId;
+                database.Documents.Add(savedForm);
             }
 
-            return Json(profile);
+            savedForm.InternshipStartDate = form.InternshipStartDate;
+            savedForm.InternshipEndDate = form.InternshipEndDate;
+            savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
+            savedForm.Status = DocumentStatus.ProfileReviewing;
+
+            await database.SaveChangesAsync(cancellationToken);
+            return Ok(new { message = "Bilgi formu kaydedildi ve admin incelemesine gönderildi." });
         }
 
         // Son Ek-16 belgesinin durumunu ve alan karşılaştırmasını öğrenciye gösterme
@@ -105,7 +194,8 @@ namespace StajYonetimSistemi.Controllers
                 .ThenByDescending(item => item.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if (student == null || document == null)
+            if (student == null || document == null || string.IsNullOrWhiteSpace(document.FilePath) ||
+                document.Status is DocumentStatus.ProfileReviewing or DocumentStatus.ProfileApproved)
                 return Json(new { hasDocument = false });
 
             DocumentReadResult? readResult = await database.DocumentReadResults
@@ -167,168 +257,55 @@ namespace StajYonetimSistemi.Controllers
             });
         }
 
-        // Öğrenci formunu ve Ek-16 dosyasını birlikte kaydetme
+        // Öğrencinin onaylanmış formundan ayrı olarak Ek-16 dosyasını kaydetme
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Upload(
-            [FromForm] StudentProfileForm form,
             IFormFile? file,
             CancellationToken cancellationToken)
         {
-            // Ek-16 üzerindeki altı sağlık yardımı maddesinden birini seçtirme
-            if (form.HealthAidStatus < 1 || form.HealthAidStatus > 6)
-            {
-                return BadRequest("Ek-16'daki sağlık yardımı maddelerinden birini seçin.");
-            }
-
-            if (ModelState.IsValid == false)
-            {
-                return BadRequest("Öğrenci bilgilerini kontrol edin.");
-            }
-
-            // Zorunlu bilgilerin boş olmadığını kontrol etme
-            if (string.IsNullOrWhiteSpace(form.FullName) ||
-                string.IsNullOrWhiteSpace(form.Email) ||
-                string.IsNullOrWhiteSpace(form.StudentNumber) ||
-                string.IsNullOrWhiteSpace(form.IdentityNumber) ||
-                string.IsNullOrWhiteSpace(form.Nationality) ||
-                string.IsNullOrWhiteSpace(form.Address) ||
-                string.IsNullOrWhiteSpace(form.PhoneNumber) ||
-                string.IsNullOrWhiteSpace(form.Department) ||
-                string.IsNullOrWhiteSpace(form.AcademicYear) ||
-                form.BirthDate == DateTime.MinValue)
-            {
-                return BadRequest("Öğrenci bilgilerini eksiksiz doldurun.");
-            }
-
-            form.Email = form.Email.Trim();
-            form.FullName = form.FullName.Trim();
-            form.StudentNumber = form.StudentNumber.Trim();
-            form.IdentityNumber = form.IdentityNumber.Trim();
-            form.Nationality = form.Nationality.Trim();
-            form.Address = form.Address.Trim();
-            form.PhoneNumber = form.PhoneNumber.Trim();
-            form.Department = form.Department.Trim();
-            form.AcademicYear = form.AcademicYear.Trim();
-
-            EmailAddressAttribute emailValidator = new EmailAddressAttribute();
-            if (emailValidator.IsValid(form.Email) == false)
-            {
-                return BadRequest("Geçerli bir e-posta adresi girin.");
-            }
-
-            if (form.BirthDate > DateTime.Today)
-            {
-                return BadRequest("Doğum tarihi gelecekte olamaz.");
-            }
-
-            if (form.PreviousInternshipDays < 0)
-            {
-                return BadRequest("Önceki staj gün sayısı negatif olamaz.");
-            }
-
-            if (form.InternshipStartDate == DateTime.MinValue ||
-                form.InternshipEndDate == DateTime.MinValue)
-            {
-                return BadRequest("Staj başlangıç ve bitiş tarihlerini girin.");
-            }
-
-            if (form.InternshipEndDate < form.InternshipStartDate)
-            {
-                return BadRequest("Staj bitiş tarihi başlangıç tarihinden önce olamaz.");
-            }
-
-            // Seçilen günleri kontrol edip sıraya koyma
-            List<string> allowedDays = new List<string>
-            {
-                "monday", "tuesday", "wednesday", "thursday", "friday"
-            };
-            List<string> selectedDays = new List<string>();
-
-            if (form.InternshipDays == null || form.InternshipDays.Count == 0)
-            {
-                return BadRequest("En az bir staj günü seçin.");
-            }
-
-            foreach (string day in form.InternshipDays)
-            {
-                if (string.IsNullOrWhiteSpace(day))
-                {
-                    return BadRequest("Seçilen staj günü geçersiz.");
-                }
-
-                string selectedDay = day.Trim().ToLowerInvariant();
-                if (allowedDays.Contains(selectedDay) == false)
-                {
-                    return BadRequest("Seçilen staj günü geçersiz.");
-                }
-
-                selectedDays.Add(selectedDay);
-            }
-
-            List<string> orderedDays = allowedDays
-                .Where(day => selectedDays.Contains(day))
-                .ToList();
-            string weeklyWorkDays = string.Join(",", orderedDays);
-
-            // Dosyayı bilgiler kaydedilmeden önce kontrol etme
-            if (file == null || file.Length == 0)
-            {
-                return BadRequest("Bilgi formuyla birlikte Ek-16 dosyasını seçin.");
-            }
-
-            if (file.Length > MaxFileSize)
-            {
-                return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
-            }
-
-            string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
-            if (validationError != null)
-            {
-                return BadRequest(validationError);
-            }
-
-            // Hesap bilgisini formdan değil oturumdan alma
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
-
-            // Başka öğrenciye ait numaraların kullanılmasını engelleme
-            bool informationExists = database.Students.Any(item =>
-                item.Id != userId &&
-                (item.StudentNumber == form.StudentNumber ||
-                 item.IdentityNumber == form.IdentityNumber));
-
-            if (informationExists)
-            {
-                return Conflict("Öğrenci veya kimlik numarası zaten kayıtlı.");
-            }
-
-            bool emailExists = database.Users.Any(user =>
-                user.Id != userId && user.Email == form.Email);
-
-            if (emailExists)
-            {
-                return Conflict("Bu e-posta adresi başka bir kullanıcıya ait.");
-            }
-
-            var student = database.Students.Find(userId);
-
+            Student? student = await database.Students.FindAsync(
+                new object[] { userId }, cancellationToken);
             if (student == null)
-            {
                 return NotFound("Öğrenci hesabı bulunamadı.");
-            }
 
-            // Tamamlanan başvuruyu öğrenci tarafından değiştirmeme
-            bool hasCompletedDocument = await database.Documents.AnyAsync(item =>
-                item.StudentId == userId && item.Status == "Completed", cancellationToken);
-            if (hasCompletedDocument)
-                return Conflict("Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
-
-            // Önceki yükleme varsa aynı belge kaydını güncelleme
             Document? document = await database.Documents
                 .Where(item => item.StudentId == userId)
                 .OrderByDescending(item => item.UploadedAt)
                 .ThenByDescending(item => item.Id)
                 .FirstOrDefaultAsync(cancellationToken);
+            if (document == null ||
+                document.Status is not (DocumentStatus.ProfileApproved or
+                    DocumentStatus.AwaitingStudentApproval or DocumentStatus.Approved or
+                    DocumentStatus.Incomplete or DocumentStatus.Reviewing))
+                return Conflict("Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
+
+            bool hasCompletedDocument = await database.Documents.AnyAsync(item =>
+                item.StudentId == userId && item.Status == DocumentStatus.Completed,
+                cancellationToken);
+            if (hasCompletedDocument)
+                return Conflict("Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
+
+            if (file == null || file.Length == 0)
+                return BadRequest("Lütfen Ek-16 dosyası seçin.");
+
+            if (file.Length > MaxFileSize)
+                return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
+
+            string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
+            if (validationError != null)
+                return BadRequest(validationError);
+
+            StudentProfileForm form = CreateSavedForm(student, document);
+            if (form.HealthAidStatus is < 1 or > 6 ||
+                form.InternshipStartDate == DateTime.MinValue ||
+                form.InternshipEndDate == DateTime.MinValue ||
+                form.InternshipEndDate < form.InternshipStartDate ||
+                form.InternshipDays.Count == 0)
+                return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
+
+            // Önceki yükleme varsa aynı belge kaydını güncelleme
             string? previousFilePath = document?.FilePath;
 
             // Kullanıcının dosya adını fiziksel yolda kullanmıyor, GUID ile çakışmayı önlüyoruz.
@@ -370,24 +347,10 @@ namespace StajYonetimSistemi.Controllers
                 document.OriginalFileName = Path.GetFileName(file.FileName);
                 document.FilePath = relativePath;
                 document.UploadedAt = DateTime.UtcNow;
-                document.Status = "Uploaded";
+                document.Status = DocumentStatus.Uploaded;
                 document.InternshipStartDate = form.InternshipStartDate;
                 document.InternshipEndDate = form.InternshipEndDate;
-                document.WeeklyWorkDays = weeklyWorkDays;
-
-                // Yalnızca formdaki öğrenci bilgilerini güncelleme
-                student.Email = form.Email;
-                student.FullName = form.FullName;
-                student.StudentNumber = form.StudentNumber;
-                student.IdentityNumber = form.IdentityNumber;
-                student.Nationality = form.Nationality;
-                student.BirthDate = form.BirthDate;
-                student.Address = form.Address;
-                student.PhoneNumber = form.PhoneNumber;
-                student.Department = form.Department;
-                student.AcademicYear = form.AcademicYear;
-                student.PreviousInternshipDays = form.PreviousInternshipDays;
-                student.HealthAidStatus = form.HealthAidStatus;
+                document.WeeklyWorkDays = string.Join(",", form.InternshipDays);
 
                 // Yeniden yüklemede eski belgeden okunan alanları kaldırma
                 if (document.Id != 0)
@@ -444,7 +407,7 @@ namespace StajYonetimSistemi.Controllers
             }
 
             // Belge okuma ve karşılaştırma öncesinde inceleme durumuna geçirme
-            document.Status = "Reviewing";
+            document.Status = DocumentStatus.Reviewing;
             await database.SaveChangesAsync(cancellationToken);
 
             // Desteklenen belge türlerinden metni okuyup EK-16 alanlarını çıkarma ve form bilgileriyle karşılaştırma
@@ -465,8 +428,8 @@ namespace StajYonetimSistemi.Controllers
                     // Tüm okunabilen alanlar eşleşmeden belgeyi onaylamama
                     document.Status = fieldComparisons.All(item =>
                         item.Status == FieldComparisonStatus.Match)
-                        ? "Approved"
-                        : "Incomplete";
+                        ? DocumentStatus.AwaitingStudentApproval
+                        : DocumentStatus.Incomplete;
                     await database.SaveChangesAsync(cancellationToken);
 
                     if (string.IsNullOrWhiteSpace(extractedText))
@@ -490,7 +453,7 @@ namespace StajYonetimSistemi.Controllers
             // Kayıt, belge durumu, çıkarılan alanlar ve varsa okuma uyarısını istemciye döndürme
             return Ok(new
             {
-                message = "Öğrenci bilgileri ve Ek-16 dosyası birlikte kaydedildi.",
+                message = "Ek-16 belgesi kaydedildi.",
                 extractedFields,
                 fieldComparisons,
                 documentStatus = document.Status,
@@ -498,7 +461,7 @@ namespace StajYonetimSistemi.Controllers
             });
         }
 
-        private static StudentProfileForm CreateSavedForm(Student student, Document document)
+        private static StudentProfileForm CreateSavedForm(Student student, Document? document)
         {
             return new StudentProfileForm
             {
@@ -514,10 +477,26 @@ namespace StajYonetimSistemi.Controllers
                 AcademicYear = student.AcademicYear,
                 PreviousInternshipDays = student.PreviousInternshipDays,
                 HealthAidStatus = student.HealthAidStatus,
-                InternshipStartDate = document.InternshipStartDate.GetValueOrDefault(),
-                InternshipEndDate = document.InternshipEndDate.GetValueOrDefault(),
-                InternshipDays = document.WeeklyWorkDays
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()
+                InternshipStartDate = document?.InternshipStartDate ?? DateTime.MinValue,
+                InternshipEndDate = document?.InternshipEndDate ?? DateTime.MinValue,
+                InternshipDays = document?.WeeklyWorkDays
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? []
+            };
+        }
+
+        private static string GetProfileStatus(Document? document)
+        {
+            if (document == null)
+                return StudentProfileStatus.Draft;
+
+            return document.Status switch
+            {
+                DocumentStatus.ProfileReviewing => StudentProfileStatus.Reviewing,
+                DocumentStatus.ProfileApproved => StudentProfileStatus.Approved,
+                DocumentStatus.ProfileNeedsCorrection => StudentProfileStatus.NeedsCorrection,
+                DocumentStatus.Completed => "Completed",
+                _ when string.IsNullOrWhiteSpace(document.FilePath) => StudentProfileStatus.Draft,
+                _ => StudentProfileStatus.Approved
             };
         }
 

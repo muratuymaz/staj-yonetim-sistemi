@@ -18,9 +18,8 @@
 
     <form id="studentProfileForm"
           asp-controller="Student"
-          asp-action="Upload"
+          asp-action="SaveProfile"
           method="post"
-          enctype="multipart/form-data"
           novalidate>
         @Html.AntiForgeryToken()
         <section class="panel-card profile-form-card">
@@ -147,7 +146,18 @@
                 </div>
             </div>
         </section>
+        <div class="form-actions">
+            <p id="profileFormMessage" class="form-message" role="status"></p>
+            <button class="primary-button" type="submit">Bilgi Formunu Kaydet</button>
+        </div>
+    </form>
 
+    <form id="studentDocumentUploadForm"
+          asp-controller="Student"
+          asp-action="Upload"
+          method="post"
+          enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
         <section class="panel-card upload-card">
             <div>
                 <p class="section-kicker">STAJ EVRAĞI</p>
@@ -156,10 +166,10 @@
 
             <div>
                 <input type="file" name="file"
-                       accept=".doc,.docx,.pdf,.jpg,.jpeg,.png" required />
+                       accept=".doc,.docx,.pdf,.jpg,.jpeg,.png" disabled />
 
-                <p id="profileFormMessage" class="form-message" role="status"></p>
-                <button class="primary-button upload-button" type="submit">Bilgileri ve Ek-16'yı Kaydet</button>
+                <p id="documentUploadMessage" class="form-message" role="status">Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.</p>
+                <button class="primary-button upload-button" type="submit" disabled>Ek-16'yı Yükle</button>
             </div>
         </section>
     </form>
@@ -180,5 +190,5 @@
 
 @section Scripts {
     <script src="~/js/logout.js"></script>
-    <script src="~/js/student.js?v=5"></script>
+    <script src="~/js/student.js?v=6"></script>
 }

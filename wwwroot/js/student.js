@@ -1,6 +1,8 @@
 // Öğrenci formu ve belge kontrol alanlarını kullanıma hazırlama
 const profileForm = document.getElementById("studentProfileForm");
 const profileFormMessage = document.getElementById("profileFormMessage");
+const documentUploadForm = document.getElementById("studentDocumentUploadForm");
+const documentUploadMessage = document.getElementById("documentUploadMessage");
 const documentReport = document.getElementById("documentReport");
 const documentReportStatus = document.getElementById("documentReportStatus");
 const documentReportSummary = document.getElementById("documentReportSummary");
@@ -10,6 +12,7 @@ const documentStatuses = {
     Uploaded: "Yüklendi",
     Reviewing: "İnceleniyor",
     Incomplete: "Hatalı / Eksik",
+    AwaitingStudentApproval: "Öğrenci onayı bekleniyor",
     Approved: "Onaylandı",
     Completed: "Tamamlandı"
 };
@@ -88,7 +91,8 @@ async function loadSavedProfile() {
             return;
         }
 
-        const profile = await response.json();
+        const savedProfile = await response.json();
+        const profile = savedProfile.profile;
         const fields = {
             Email: profile.email,
             StudentNumber: profile.studentNumber,
@@ -112,12 +116,28 @@ async function loadSavedProfile() {
         profileForm.querySelectorAll("input[name='InternshipDays']").forEach(input => {
             input.checked = savedDays.includes(input.value);
         });
+
+        const canUploadDocument = savedProfile.profileStatus === "Approved";
+        documentUploadForm.dataset.approved = canUploadDocument ? "true" : "false";
+        documentUploadForm.querySelector("input[name='file']").disabled = !canUploadDocument;
+        documentUploadForm.querySelector("button[type='submit']").disabled = !canUploadDocument;
+        documentUploadMessage.textContent = canUploadDocument
+            ? "Formunuz onaylandı. Ek-16 belgenizi yükleyebilirsiniz."
+            : "Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.";
+
+        if (savedProfile.profileStatus === "Reviewing") {
+            profileFormMessage.textContent = "Bilgi formunuz admin incelemesinde.";
+        } else if (savedProfile.profileStatus === "Approved") {
+            profileFormMessage.textContent = "Bilgi formunuz admin tarafından onaylandı.";
+        } else if (savedProfile.profileStatus === "NeedsCorrection") {
+            profileFormMessage.textContent = "Bilgi formunuzda düzeltme bekleniyor.";
+        }
     } catch {
         // Profil bilgisi henüz oluşturulmadıysa form boş olarak açılır.
     }
 }
 
-// Form gönderiminde alanları kontrol edip form ve Ek-16'yı birlikte kaydetme
+// Öğrenci bilgi formunu belge yüklemesinden ayrı kaydetme
 if (profileForm && profileFormMessage) {
     loadSavedProfile();
     loadDocumentReport().catch(() => {});
@@ -180,13 +200,56 @@ if (profileForm && profileFormMessage) {
                 ? `${result.message} ${result.extractionWarning}`
                 : result?.message || responseBody || "Öğrenci bilgileri kaydedildi.";
             profileFormMessage.classList.add("success-message");
-            profileForm.querySelector("input[name='file']").value = "";
             await loadSavedProfile();
             await loadDocumentReport().catch(() => {});
         } catch {
             profileFormMessage.textContent = "Kayıt sırasında beklenmeyen bir hata oluştu.";
         } finally {
             button.disabled = false;
+        }
+    });
+
+    documentUploadForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const button = documentUploadForm.querySelector("button[type='submit']");
+        const fileInput = documentUploadForm.querySelector("input[name='file']");
+        const file = fileInput.files[0];
+
+        if (!file) {
+            documentUploadMessage.textContent = "Lütfen Ek-16 dosyası seçin.";
+            return;
+        }
+
+        button.disabled = true;
+        documentUploadMessage.textContent = "Belge yükleniyor...";
+
+        try {
+            const response = await fetch(documentUploadForm.action, {
+                method: "POST",
+                body: new FormData(documentUploadForm),
+                headers: { "Accept": "application/json" }
+            });
+            const responseText = await response.text();
+            let result = null;
+
+            try {
+                result = responseText ? JSON.parse(responseText) : null;
+            } catch {
+                // Hata yanıtı düz metin olarak gösterilir.
+            }
+
+            if (!response.ok) {
+                documentUploadMessage.textContent = result?.message || responseText || "Belge yüklenemedi.";
+                return;
+            }
+
+            documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
+            fileInput.value = "";
+            await loadDocumentReport();
+        } catch {
+            documentUploadMessage.textContent = "Belge yüklenirken bağlantı hatası oluştu.";
+        } finally {
+            button.disabled = documentUploadForm.dataset.approved !== "true";
         }
     });
 }

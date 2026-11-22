@@ -7,7 +7,7 @@ public class Document
     private string originalFileName = "";
     private string filePath = "";
     private DateTime uploadedAt = DateTime.UtcNow;
-    private string status = "Uploaded";
+    private string status = DocumentStatus.Uploaded;
 
     // Kayıt kimliğini tutma
     public int Id

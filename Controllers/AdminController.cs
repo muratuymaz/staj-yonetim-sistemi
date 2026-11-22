@@ -109,27 +109,78 @@ namespace StajYonetimSistemi.Controllers
             List<FieldComparisonResult>? referenceComparisons = reference == null
                 ? null
                 : comparisonService.CompareStudentWithReference(student, reference);
-            List<FieldComparisonResult>? documentComparisons = readResult == null || document == null
+            bool profileIsReviewing = document?.Status == DocumentStatus.ProfileReviewing;
+            bool referenceMatches = AllFieldsMatch(referenceComparisons);
+            bool hasReviewableDocument = document != null &&
+                !string.IsNullOrWhiteSpace(document.FilePath) &&
+                document.Status is not (DocumentStatus.ProfileReviewing or DocumentStatus.ProfileApproved);
+            List<FieldComparisonResult>? documentComparisons = readResult == null || !hasReviewableDocument
                 ? null
                 : comparisonService.Compare(readResult, profile);
-            bool canComplete = document?.Status == "Approved" &&
+            bool canComplete = document?.Status == DocumentStatus.Approved &&
                 AllFieldsMatch(referenceComparisons) && AllFieldsMatch(documentComparisons);
 
-            (string statusKey, string statusText) = GetDocumentStatus(document);
+            string statusText = GetDocumentStatus(document).Text;
             return Json(new
             {
                 studentId,
                 student.UserName,
                 profile,
-                documentId = document?.Id,
-                documentName = document?.OriginalFileName,
+                documentId = hasReviewableDocument ? document?.Id : null,
+                documentName = hasReviewableDocument ? document?.OriginalFileName : null,
                 documentStatus = statusText,
-                documentStatusKey = statusKey,
-                referenceFound = reference != null,
+                profileStatusText = GetProfileStatusText(document, reference != null),
                 referenceComparisons,
                 documentComparisons,
+                canApproveProfile = profileIsReviewing && referenceMatches,
+                canRequestCorrection = profileIsReviewing && reference != null && !referenceMatches,
                 canComplete
             });
+        }
+
+        // CSV ile eşleşen öğrenci formunu admin tarafından onaylama
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ApproveProfile(int studentId, CancellationToken cancellationToken)
+        {
+            var review = await LoadProfileReview(studentId, cancellationToken);
+            if (review.Student == null)
+                return NotFound("Öğrenci bulunamadı.");
+
+            if (review.FormRecord?.Status != DocumentStatus.ProfileReviewing)
+                return Conflict("Admin incelemesinde olan bir bilgi formu bulunamadı.");
+
+            if (review.Reference == null || !AllFieldsMatch(review.Comparisons))
+                return Conflict("Bilgi formu CSV referansıyla eşleşmeden onaylanamaz.");
+
+            review.FormRecord.Status = DocumentStatus.ProfileApproved;
+            await database.SaveChangesAsync(cancellationToken);
+            return Ok(new { message = "Öğrenci bilgi formu onaylandı." });
+        }
+
+        // CSV referansıyla uyuşmayan form için öğrenciden düzeltme isteme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RequestProfileCorrection(
+            int studentId,
+            CancellationToken cancellationToken)
+        {
+            var review = await LoadProfileReview(studentId, cancellationToken);
+            if (review.Student == null)
+                return NotFound("Öğrenci bulunamadı.");
+
+            if (review.FormRecord?.Status != DocumentStatus.ProfileReviewing)
+                return Conflict("Admin incelemesinde olan bir bilgi formu bulunamadı.");
+
+            if (review.Reference == null)
+                return Conflict("Öğrenci numarasıyla eşleşen CSV referansı bulunamadı.");
+
+            if (AllFieldsMatch(review.Comparisons))
+                return Conflict("Formdaki alanlar CSV referansıyla eşleşiyor; düzeltme istenemez.");
+
+            review.FormRecord.Status = DocumentStatus.ProfileNeedsCorrection;
+            await database.SaveChangesAsync(cancellationToken);
+            return Ok(new { message = "Form düzeltme için öğrenciye geri gönderildi." });
         }
 
         // Adminin öğrenci profilini ve son belgedeki staj bilgilerini güncellemesi
@@ -202,7 +253,6 @@ namespace StajYonetimSistemi.Controllers
             student.Email = form.Email;
             student.PhoneNumber = form.PhoneNumber;
             student.HealthAidStatus = form.HealthAidStatus;
-
             // Güncellemeden sonra belgenin eski onayına güvenmeme
             if (document != null)
             {
@@ -217,8 +267,17 @@ namespace StajYonetimSistemi.Controllers
                 bool referenceMatches = reference != null &&
                     AllFieldsMatch(comparisonService.CompareStudentWithReference(student, reference));
 
-                document.Status = !documentMatches ? (readResult == null ? "Reviewing" : "Incomplete")
-                    : document.Status == "Completed" && referenceMatches ? "Completed" : "Approved";
+                document.Status = !documentMatches
+                    ? (readResult == null
+                        ? (string.IsNullOrWhiteSpace(document.FilePath)
+                            ? DocumentStatus.ProfileReviewing
+                            : DocumentStatus.Reviewing)
+                        : DocumentStatus.Incomplete)
+                    : document.Status == DocumentStatus.Completed && referenceMatches
+                        ? DocumentStatus.Completed
+                        : document.Status == DocumentStatus.Approved && referenceMatches
+                            ? DocumentStatus.Approved
+                            : DocumentStatus.AwaitingStudentApproval;
             }
 
             try
@@ -292,7 +351,7 @@ namespace StajYonetimSistemi.Controllers
                 (item.UploadedAt > document.UploadedAt ||
                  (item.UploadedAt == document.UploadedAt && item.Id > document.Id)), cancellationToken);
 
-            if (hasNewerDocument || document.Status != "Approved")
+            if (hasNewerDocument || document.Status != DocumentStatus.Approved)
                 return BadRequest("Yalnızca öğrencinin son onaylanan belgesi tamamlanabilir.");
 
             Student? student = await database.Students.FindAsync(
@@ -309,7 +368,7 @@ namespace StajYonetimSistemi.Controllers
                 !AllFieldsMatch(comparisonService.Compare(readResult, CreateSavedForm(student, document))))
                 return BadRequest("Belge, öğrenci formu ve CSV referansı eşleşmeden tamamlanamaz.");
 
-            document.Status = "Completed";
+            document.Status = DocumentStatus.Completed;
             await database.SaveChangesAsync(cancellationToken);
             return Ok(new { message = "Belge tamamlandı olarak işaretlendi." });
         }
@@ -388,10 +447,53 @@ namespace StajYonetimSistemi.Controllers
             return status switch
             {
                 "uploaded" or "reviewing" => ("reviewing", "İnceleniyor"),
+                "profilereviewing" => ("reviewing", "Form incelemede"),
+                "profileapproved" => ("approved", "Form onaylandı"),
+                "profileneedscorrection" => ("missing", "Form düzeltmesi bekleniyor"),
                 "missing" or "incomplete" => ("missing", "Hatalı / Eksik"),
+                "awaitingstudentapproval" => ("reviewing", "Öğrenci onayı bekleniyor"),
                 "approved" => ("approved", "Onaylandı"),
                 "completed" => ("completed", "Tamamlandı"),
                 _ => ("reviewing", document.Status)
+            };
+        }
+
+        // İncelenecek öğrenci formunu ve CSV karşılaştırmasını hazırlama
+        private async Task<(
+            Student? Student,
+            Document? FormRecord,
+            TestStudent? Reference,
+            List<FieldComparisonResult>? Comparisons)> LoadProfileReview(
+                int studentId,
+                CancellationToken cancellationToken)
+        {
+            Student? student = await database.Students.FindAsync(
+                new object[] { studentId }, cancellationToken);
+            if (student == null)
+                return (null, null, null, null);
+
+            Document? formRecord = await LatestDocument(studentId, cancellationToken);
+            TestStudent? reference = await database.TestStudents
+                .AsNoTracking()
+                .FirstOrDefaultAsync(item => item.StudentNumber == student.StudentNumber, cancellationToken);
+            List<FieldComparisonResult>? comparisons = reference == null
+                ? null
+                : comparisonService.CompareStudentWithReference(student, reference);
+
+            return (student, formRecord, reference, comparisons);
+        }
+
+        private static string GetProfileStatusText(Document? document, bool referenceFound)
+        {
+            if (document?.Status == DocumentStatus.ProfileReviewing && !referenceFound)
+                return "CSV referansı bulunamadı; form onaylanamıyor.";
+
+            return document?.Status switch
+            {
+                DocumentStatus.ProfileReviewing => "Bilgi formu CSV referansıyla karşılaştırılıyor.",
+                DocumentStatus.ProfileApproved => "Form onaylandı. Öğrenci Ek-16 yükleyebilir.",
+                DocumentStatus.ProfileNeedsCorrection => "Form düzeltme için öğrenciye gönderildi.",
+                _ => GetDocumentStatus(document).Text
             };
         }
     }

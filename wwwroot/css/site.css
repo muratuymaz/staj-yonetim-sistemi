@@ -168,6 +168,18 @@ input:focus {
     margin-bottom: 24px;
 }
 
+.form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.form-actions .form-message {
+    margin: 0 auto 0 0;
+}
+
 .panel-heading {
     display: flex;
     align-items: flex-start;

@@ -7,6 +7,8 @@ const documentReport = document.getElementById("documentReport");
 const documentReportStatus = document.getElementById("documentReportStatus");
 const documentReportSummary = document.getElementById("documentReportSummary");
 const documentReportRows = document.getElementById("documentReportRows");
+const confirmDocumentUpload = document.getElementById("confirmDocumentUpload");
+const cancelDocumentUpload = document.getElementById("cancelDocumentUpload");
 
 const documentStatuses = {
     Uploaded: "Yüklendi",
@@ -209,6 +211,44 @@ if (profileForm && profileFormMessage) {
         }
     });
 
+    function showUploadComparison(comparisons, isPending) {
+        if (!comparisons) return;
+
+        documentReport.hidden = false;
+        documentReportStatus.textContent = isPending ? "Belge öğrenci onayı bekliyor" : "Belgede uyuşmayan alanlar var";
+        documentReportRows.replaceChildren();
+        const mismatches = comparisons.filter(item => item.status !== "match").length;
+        documentReportSummary.textContent = mismatches === 0
+            ? "Kontrol edilen alanlar form bilgileriyle eşleşiyor."
+            : `${mismatches} alanda uyuşmazlık veya okunamayan bilgi var.`;
+
+        for (const item of comparisons) {
+            const row = document.createElement("tr");
+            for (const value of [
+                comparisonLabels[item.fieldName] ?? item.fieldName,
+                item.documentValue || "—", item.formValue || "—",
+                comparisonStatuses[item.status] ?? item.status
+            ]) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.append(cell);
+            }
+            documentReportRows.append(row);
+        }
+    }
+
+    async function postDocumentAction(url) {
+        const response = await fetch(url, {
+            method: "POST",
+            body: new FormData(documentUploadForm),
+            headers: { "Accept": "application/json" }
+        });
+        const responseText = await response.text();
+        let result = null;
+        try { result = responseText ? JSON.parse(responseText) : null; } catch { }
+        return { response, responseText, result };
+    }
+
     documentUploadForm.addEventListener("submit", async function (event) {
         event.preventDefault();
         const button = documentUploadForm.querySelector("button[type='submit']");
@@ -240,16 +280,55 @@ if (profileForm && profileFormMessage) {
 
             if (!response.ok) {
                 documentUploadMessage.textContent = result?.message || responseText || "Belge yüklenemedi.";
+                confirmDocumentUpload.hidden = true;
+                cancelDocumentUpload.hidden = true;
                 return;
             }
 
             documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
             fileInput.value = "";
-            await loadDocumentReport();
+            showUploadComparison(result?.fieldComparisons, result?.awaitingStudentApproval === true);
+            confirmDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
+            cancelDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
         } catch {
             documentUploadMessage.textContent = "Belge yüklenirken bağlantı hatası oluştu.";
         } finally {
             button.disabled = documentUploadForm.dataset.approved !== "true";
+        }
+    });
+
+    confirmDocumentUpload.addEventListener("click", async function () {
+        confirmDocumentUpload.disabled = true;
+        documentUploadMessage.textContent = "Belge kaydediliyor...";
+        try {
+            const { response, responseText, result } = await postDocumentAction("/Student/ConfirmDocumentUpload");
+            documentUploadMessage.textContent = result?.message || responseText || "Belge gönderilemedi.";
+            if (response.ok) {
+                confirmDocumentUpload.hidden = true;
+                cancelDocumentUpload.hidden = true;
+                await loadDocumentReport();
+            } else if (result?.fieldComparisons) {
+                showUploadComparison(result.fieldComparisons, false);
+            }
+        } catch {
+            documentUploadMessage.textContent = "Belge gönderilirken bağlantı hatası oluştu.";
+        } finally {
+            confirmDocumentUpload.disabled = false;
+        }
+    });
+
+    cancelDocumentUpload.addEventListener("click", async function () {
+        cancelDocumentUpload.disabled = true;
+        try {
+            const { response, responseText, result } = await postDocumentAction("/Student/CancelDocumentUpload");
+            documentUploadMessage.textContent = result?.message || responseText || "Bekleyen belge iptal edilemedi.";
+            confirmDocumentUpload.hidden = true;
+            cancelDocumentUpload.hidden = true;
+            if (response.ok) await loadDocumentReport();
+        } catch {
+            documentUploadMessage.textContent = "Belge iptal edilirken bağlantı hatası oluştu.";
+        } finally {
+            cancelDocumentUpload.disabled = false;
         }
     });
 }

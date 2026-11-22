@@ -17,6 +17,7 @@ Database/*.db-shm
 # Öğrenci yüklemeleri sürüm kontrolüne eklenmez; yalnızca klasör işaretçisi izlenir.
 Uploads/Documents/*
 !Uploads/Documents/.gitkeep
+Uploads/PendingDocuments/*
 
 # macOS sistem dosyaları
 .DS_Store

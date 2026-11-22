@@ -100,6 +100,7 @@ namespace StajYonetimSistemi.Controllers
 
             Student student = new Student();
             student.UserName = userName;
+            student.FullName = userName;
             student.Email = email;
             student.Role = "Student";
             student.PasswordHash = passwordService.HashPassword(student, password);

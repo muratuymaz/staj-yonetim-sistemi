@@ -63,7 +63,9 @@ namespace StajYonetimSistemi.Controllers
             StudentProfileForm profile = new StudentProfileForm();
             profile.Email = student.Email;
             profile.StudentNumber = student.StudentNumber;
-            profile.FullName = student.FullName;
+            profile.FullName = string.IsNullOrWhiteSpace(student.FullName)
+                ? student.UserName
+                : student.FullName;
             profile.IdentityNumber = student.IdentityNumber;
             profile.Nationality = student.Nationality;
             profile.BirthDate = student.BirthDate;
@@ -179,6 +181,7 @@ namespace StajYonetimSistemi.Controllers
             savedForm.Status = DocumentStatus.ProfileReviewing;
 
             await database.SaveChangesAsync(cancellationToken);
+            DeletePendingUpload(userId);
             return Ok(new { message = "Bilgi formu kaydedildi ve admin incelemesine gönderildi." });
         }
 
@@ -257,208 +260,211 @@ namespace StajYonetimSistemi.Controllers
             });
         }
 
-        // Öğrencinin onaylanmış formundan ayrı olarak Ek-16 dosyasını kaydetme
+        // Ek-16 dosyasını geçici alanda tutarak form bilgileriyle karşılaştırma
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Upload(
-            IFormFile? file,
-            CancellationToken cancellationToken)
+        public async Task<IActionResult> Upload(IFormFile? file, CancellationToken cancellationToken)
         {
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
-            Student? student = await database.Students.FindAsync(
-                new object[] { userId }, cancellationToken);
-            if (student == null)
-                return NotFound("Öğrenci hesabı bulunamadı.");
+            Student? student = await database.Students.FindAsync(new object[] { userId }, cancellationToken);
+            if (student == null) return NotFound("Öğrenci hesabı bulunamadı.");
 
-            Document? document = await database.Documents
-                .Where(item => item.StudentId == userId)
-                .OrderByDescending(item => item.UploadedAt)
-                .ThenByDescending(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (document == null ||
-                document.Status is not (DocumentStatus.ProfileApproved or
-                    DocumentStatus.AwaitingStudentApproval or DocumentStatus.Approved or
-                    DocumentStatus.Incomplete or DocumentStatus.Reviewing))
+            Document? document = await LatestStudentDocument(userId, cancellationToken);
+            if (CanUploadDocument(document) == false)
                 return Conflict("Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
-
-            bool hasCompletedDocument = await database.Documents.AnyAsync(item =>
-                item.StudentId == userId && item.Status == DocumentStatus.Completed,
-                cancellationToken);
-            if (hasCompletedDocument)
+            if (await IsCompleted(userId, cancellationToken))
                 return Conflict("Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
-
             if (file == null || file.Length == 0)
                 return BadRequest("Lütfen Ek-16 dosyası seçin.");
-
             if (file.Length > MaxFileSize)
                 return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
 
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
-            if (validationError != null)
-                return BadRequest(validationError);
+            if (validationError != null) return BadRequest(validationError);
+            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (extension is not (".docx" or ".pdf"))
+                return BadRequest("Karşılaştırma için DOCX veya metin içeren PDF yükleyin.");
 
             StudentProfileForm form = CreateSavedForm(student, document);
-            if (form.HealthAidStatus is < 1 or > 6 ||
-                form.InternshipStartDate == DateTime.MinValue ||
-                form.InternshipEndDate == DateTime.MinValue ||
-                form.InternshipEndDate < form.InternshipStartDate ||
-                form.InternshipDays.Count == 0)
+            if (form.HealthAidStatus is < 1 or > 6 || form.InternshipStartDate == DateTime.MinValue ||
+                form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
                 return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
-            // Önceki yükleme varsa aynı belge kaydını güncelleme
-            string? previousFilePath = document?.FilePath;
-
-            // Kullanıcının dosya adını fiziksel yolda kullanmıyor, GUID ile çakışmayı önlüyoruz.
-            string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-            string storedFileName = $"{Guid.NewGuid():N}{extension}";
-            string documentsDirectory = Path.Combine(
-                environment.ContentRootPath, "Uploads", "Documents");
-            string temporaryPath = Path.Combine(
-                documentsDirectory, $".{Guid.NewGuid():N}.uploading");
-            string finalPath = Path.Combine(documentsDirectory, storedFileName);
-
-            // Veritabanında Windows/Mac'e özgü mutlak yol yerine taşınabilir yol tutma
-            string relativePath = $"Uploads/Documents/{storedFileName}";
-
+            DeletePendingUpload(userId);
+            string token = Guid.NewGuid().ToString("N");
+            string pendingPath = Path.Combine(GetPendingDirectory(), $"{userId}_{token}{extension}");
             try
             {
-                Directory.CreateDirectory(documentsDirectory);
-
-                // Önce geçici dosyaya tam yaz, yarım yükleme nihai dosya adıyla görünmesin.
+                Directory.CreateDirectory(GetPendingDirectory());
                 await using (FileStream output = new(
-                    temporaryPath,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.None))
+                    pendingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     await file.CopyToAsync(output, cancellationToken);
                 }
+                string text = documentReaderService.ReadText(pendingPath);
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new InvalidDataException("Belgeden okunabilir metin alınamadı.");
 
-                // Dosya tamamlandıktan sonra aynı klasörde nihai GUID adına taşı.
-                System.IO.File.Move(temporaryPath, finalPath);
-
-                if (document == null)
+                DocumentReadResult extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
+                List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
+                bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
+                if (!matches)
                 {
-                    document = new Document();
-                    document.StudentId = student.Id;
-                    database.Documents.Add(document);
+                    TryDeleteUploadFile(pendingPath);
+                    return Ok(new
+                    {
+                        message = "Belgedeki bilgiler form ile eşleşmedi. Ek-16'yı düzeltip yeniden yükleyin.",
+                        fieldComparisons = comparisons,
+                        awaitingStudentApproval = false
+                    });
                 }
 
-                document.OriginalFileName = Path.GetFileName(file.FileName);
-                document.FilePath = relativePath;
-                document.UploadedAt = DateTime.UtcNow;
-                document.Status = DocumentStatus.Uploaded;
-                document.InternshipStartDate = form.InternshipStartDate;
-                document.InternshipEndDate = form.InternshipEndDate;
-                document.WeeklyWorkDays = string.Join(",", form.InternshipDays);
-
-                // Yeniden yüklemede eski belgeden okunan alanları kaldırma
-                if (document.Id != 0)
+                HttpContext.Session.SetString("PendingDocumentToken", token);
+                HttpContext.Session.SetString("PendingDocumentExtension", extension);
+                HttpContext.Session.SetString("PendingDocumentFileName", Path.GetFileName(file.FileName));
+                return Ok(new
                 {
-                    DocumentReadResult? previousReadResult = await database.DocumentReadResults
-                        .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
-                    if (previousReadResult != null)
-                        database.DocumentReadResults.Remove(previousReadResult);
-                }
-
-                // Profil ve belgeyi tek veritabanı işlemiyle kaydetme
-                await database.SaveChangesAsync(cancellationToken);
+                    message = "Belgedeki bilgiler form ile eşleşti. Admine göndermek için onaylayın.",
+                    fieldComparisons = comparisons,
+                    awaitingStudentApproval = true
+                });
             }
             catch (OperationCanceledException)
             {
-                TryDeleteUploadFile(temporaryPath);
-                TryDeleteUploadFile(finalPath);
+                TryDeleteUploadFile(pendingPath);
                 throw;
             }
             catch (Exception exception)
             {
-                if (document is not null &&
-                    database.Entry(document).State != EntityState.Detached)
-                {
-                    database.Entry(document).State = EntityState.Detached;
-                }
+                TryDeleteUploadFile(pendingPath);
+                logger.LogWarning(exception, "Ek-16 geçici alana yazılamadı veya okunamadı.");
+                return BadRequest(exception is InvalidDataException
+                    ? exception.Message
+                    : "Belge okunamadı. Dosyayı kontrol edip yeniden yükleyin.");
+            }
+        }
 
-                // Disk yazımı veya DB kaydı başarısızsa yarım kalan dosyaları temizle.
-                TryDeleteUploadFile(temporaryPath);
+        // Öğrenci onayından sonra belgeyi kaydetme ve admin incelemesine gönderme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmDocumentUpload(CancellationToken cancellationToken)
+        {
+            int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
+            string? pendingPath = GetPendingUploadPath(userId);
+            if (pendingPath == null || System.IO.File.Exists(pendingPath) == false)
+            {
+                DeletePendingUpload(userId);
+                return Conflict("Geçici belge bulunamadı veya süresi doldu. Belgeyi yeniden yükleyin.");
+            }
+            if (System.IO.File.GetLastWriteTimeUtc(pendingPath) < DateTime.UtcNow.AddMinutes(-30))
+            {
+                DeletePendingUpload(userId);
+                return Conflict("Geçici belgenin süresi doldu. Belgeyi yeniden yükleyin.");
+            }
+
+            Student? student = await database.Students.FindAsync(new object[] { userId }, cancellationToken);
+            Document? document = await LatestStudentDocument(userId, cancellationToken);
+            if (student == null) return NotFound("Öğrenci hesabı bulunamadı.");
+            if (CanUploadDocument(document) == false || await IsCompleted(userId, cancellationToken))
+            {
+                DeletePendingUpload(userId);
+                return Conflict("Bilgi formu artık onaylı değil veya başvuru tamamlandı.");
+            }
+
+            StudentProfileForm form = CreateSavedForm(student, document);
+            DocumentReadResult extracted;
+            List<FieldComparisonResult> comparisons;
+            try
+            {
+                string text = documentReaderService.ReadText(pendingPath);
+                extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
+                comparisons = documentFieldComparisonService.Compare(extracted, form);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                DeletePendingUpload(userId);
+                logger.LogWarning(exception, "Onaylanacak geçici Ek-16 tekrar okunamadı.");
+                return BadRequest("Belge tekrar okunamadı. Lütfen dosyayı yeniden yükleyin.");
+            }
+            if (comparisons.Count == 0 || comparisons.Any(item => item.Status != FieldComparisonStatus.Match))
+            {
+                DeletePendingUpload(userId);
+                return Conflict(new { message = "Form bilgileri değişti. Belgeyi yeniden yükleyin.", fieldComparisons = comparisons });
+            }
+
+            string? previousFilePath = document?.FilePath;
+            if (document == null)
+            {
+                document = new Document { StudentId = userId };
+                database.Documents.Add(document);
+                await database.SaveChangesAsync(cancellationToken);
+            }
+
+            string fileName = $"{Guid.NewGuid():N}{Path.GetExtension(pendingPath)}";
+            string directory = Path.Combine(environment.ContentRootPath, "Uploads", "Documents");
+            string finalPath = Path.Combine(directory, fileName);
+            try
+            {
+                Directory.CreateDirectory(directory);
+                System.IO.File.Copy(pendingPath, finalPath);
+                await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+                    await database.Database.BeginTransactionAsync(cancellationToken);
+                document.OriginalFileName = Path.GetFileName(
+                    HttpContext.Session.GetString("PendingDocumentFileName") ?? fileName);
+                document.FilePath = $"Uploads/Documents/{fileName}";
+                document.UploadedAt = DateTime.UtcNow;
+                document.Status = DocumentStatus.Approved;
+                document.InternshipStartDate = form.InternshipStartDate;
+                document.InternshipEndDate = form.InternshipEndDate;
+                document.WeeklyWorkDays = string.Join(",", form.InternshipDays);
+                extracted.DocumentId = document.Id;
+
+                DocumentReadResult? previousResult = await database.DocumentReadResults
+                    .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
+                if (previousResult != null) database.DocumentReadResults.Remove(previousResult);
+                database.DocumentReadResults.Add(extracted);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
                 TryDeleteUploadFile(finalPath);
-                logger.LogError(exception, "Ek-16 yükleme veya belge kaydı başarısız oldu.");
-
-                return StatusCode(500,
-                    "Bilgiler ve dosya kaydedilemedi. Lütfen tekrar deneyin.");
+                logger.LogError(exception, "Öğrenci onayından sonra Ek-16 kaydedilemedi.");
+                return StatusCode(500, "Belge kaydedilemedi. Geçici dosya korunmuştur; tekrar deneyin.");
+            }
+            catch (OperationCanceledException)
+            {
+                TryDeleteUploadFile(finalPath);
+                throw;
             }
 
-            // Yeni belge kaydedildikten sonra önceki dosyayı temizleme
-            if (!string.IsNullOrWhiteSpace(previousFilePath))
-            {
-                try
-                {
-                    string previousFullPath = Path.GetFullPath(Path.Combine(
-                        environment.ContentRootPath,
-                        previousFilePath.Replace('/', Path.DirectorySeparatorChar)));
-                    if (string.Equals(Path.GetDirectoryName(previousFullPath),
-                        Path.GetFullPath(documentsDirectory), StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(previousFullPath, finalPath, StringComparison.OrdinalIgnoreCase))
-                        TryDeleteUploadFile(previousFullPath);
-                }
-                catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-                {
-                    logger.LogWarning(exception, "Önceki Ek-16 dosyasının yolu okunamadı.");
-                }
-            }
+            DeletePendingUpload(userId);
+            DeleteStoredDocument(previousFilePath, finalPath);
+            return Ok(new { message = "Ek-16 onaylandı ve admin incelemesine gönderildi." });
+        }
 
-            // Belge okuma ve karşılaştırma öncesinde inceleme durumuna geçirme
-            document.Status = DocumentStatus.Reviewing;
-            await database.SaveChangesAsync(cancellationToken);
+        // Öğrenci onayını iptal ettiğinde geçici belgeyi silme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult CancelDocumentUpload()
+        {
+            DeletePendingUpload(Convert.ToInt32(HttpContext.Session.GetInt32("UserId")));
+            return Ok(new { message = "Bekleyen belge silindi." });
+        }
 
-            // Desteklenen belge türlerinden metni okuyup EK-16 alanlarını çıkarma ve form bilgileriyle karşılaştırma
-            string extractedText = "";
-            string? extractionWarning = null;
-            DocumentReadResult? extractedFields = null;
-            List<FieldComparisonResult>? fieldComparisons = null;
-            if (extension is ".docx" or ".pdf")
-            {
-                try
-                {
-                    extractedText = documentReaderService.ReadText(finalPath);
-                    extractedFields = ek16FieldExtractor.Extract(extractedText, document.Id);
-                    database.DocumentReadResults.Add(extractedFields);
-                    await database.SaveChangesAsync(cancellationToken);
-                    fieldComparisons = documentFieldComparisonService.Compare(extractedFields, form);
+        // Öğrenciye ait son belgeyi getirme
+        private async Task<Document?> LatestStudentDocument(int userId, CancellationToken cancellationToken)
+        {
+            return await database.Documents.Where(item => item.StudentId == userId)
+                .OrderByDescending(item => item.UploadedAt).ThenByDescending(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
 
-                    // Tüm okunabilen alanlar eşleşmeden belgeyi onaylamama
-                    document.Status = fieldComparisons.All(item =>
-                        item.Status == FieldComparisonStatus.Match)
-                        ? DocumentStatus.AwaitingStudentApproval
-                        : DocumentStatus.Incomplete;
-                    await database.SaveChangesAsync(cancellationToken);
-
-                    if (string.IsNullOrWhiteSpace(extractedText))
-                        extractionWarning = "Belge kaydedildi ancak okunabilir metin bulunamadı.";
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    // Okuma hatası, başarıyla kaydedilmiş yüklemeyi başarısız göstermesin.
-                    logger.LogWarning(
-                        exception,
-                        "Yüklenen belgeden alanlar çıkarılamadı. Belge kimliği: {DocumentId}",
-                        document.Id);
-                    extractionWarning = "Belge kaydedildi ancak metin alanları çıkarılamadı.";
-                }
-            }
-
-            // Kayıt, belge durumu, çıkarılan alanlar ve varsa okuma uyarısını istemciye döndürme
-            return Ok(new
-            {
-                message = "Ek-16 belgesi kaydedildi.",
-                extractedFields,
-                fieldComparisons,
-                documentStatus = document.Status,
-                extractionWarning
-            });
+        // Öğrencinin tamamlanmış belgesi olup olmadığını kontrol etme
+        private Task<bool> IsCompleted(int userId, CancellationToken cancellationToken)
+        {
+            return database.Documents.AnyAsync(item =>
+                item.StudentId == userId && item.Status == DocumentStatus.Completed, cancellationToken);
         }
 
         private static StudentProfileForm CreateSavedForm(Student student, Document? document)
@@ -467,7 +473,7 @@ namespace StajYonetimSistemi.Controllers
             {
                 Email = student.Email,
                 StudentNumber = student.StudentNumber,
-                FullName = student.FullName,
+                FullName = string.IsNullOrWhiteSpace(student.FullName) ? student.UserName : student.FullName,
                 IdentityNumber = student.IdentityNumber,
                 Nationality = student.Nationality,
                 BirthDate = student.BirthDate,
@@ -495,9 +501,78 @@ namespace StajYonetimSistemi.Controllers
                 DocumentStatus.ProfileApproved => StudentProfileStatus.Approved,
                 DocumentStatus.ProfileNeedsCorrection => StudentProfileStatus.NeedsCorrection,
                 DocumentStatus.Completed => "Completed",
-                _ when string.IsNullOrWhiteSpace(document.FilePath) => StudentProfileStatus.Draft,
-                _ => StudentProfileStatus.Approved
+                _ when CanUploadDocument(document) => StudentProfileStatus.Approved,
+                _ => StudentProfileStatus.Draft
             };
+        }
+
+        // Form onayından sonraki belge yükleme ve düzeltme adımlarına izin verme
+        private static bool CanUploadDocument(Document? document)
+        {
+            if (document == null)
+                return false;
+
+            if (document.Status == DocumentStatus.ProfileApproved)
+                return true;
+
+            bool hasUploadedDocument = string.IsNullOrWhiteSpace(document.FilePath) == false;
+            bool formWasApproved = document.Status is DocumentStatus.Uploaded or
+                DocumentStatus.Reviewing or DocumentStatus.Incomplete or
+                DocumentStatus.AwaitingStudentApproval or DocumentStatus.Approved;
+
+            return hasUploadedDocument && formWasApproved;
+        }
+
+        private string GetPendingDirectory()
+        {
+            return Path.Combine(environment.ContentRootPath, "Uploads", "PendingDocuments");
+        }
+
+        // Oturum anahtarıyla öğrencinin geçici dosya yolunu bulma
+        private string? GetPendingUploadPath(int userId)
+        {
+            string? token = HttpContext.Session.GetString("PendingDocumentToken");
+            string? extension = HttpContext.Session.GetString("PendingDocumentExtension");
+            if (!Guid.TryParseExact(token, "N", out _) || extension is not (".docx" or ".pdf"))
+                return null;
+
+            return Path.Combine(GetPendingDirectory(), $"{userId}_{token}{extension}");
+        }
+
+        // Öğrencinin geçici dosyasını ve oturum bilgilerini temizleme
+        private void DeletePendingUpload(int userId)
+        {
+            string? path = GetPendingUploadPath(userId);
+            if (path != null)
+                TryDeleteUploadFile(path);
+
+            HttpContext.Session.Remove("PendingDocumentToken");
+            HttpContext.Session.Remove("PendingDocumentExtension");
+            HttpContext.Session.Remove("PendingDocumentFileName");
+        }
+
+        // Önceki belge dosyasını güvenli konumdan silme
+        private void DeleteStoredDocument(string? relativePath, string currentPath)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath))
+                return;
+
+            try
+            {
+                string directory = Path.GetFullPath(Path.Combine(
+                    environment.ContentRootPath, "Uploads", "Documents"));
+                string previousPath = Path.GetFullPath(Path.Combine(
+                    environment.ContentRootPath,
+                    relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                if (string.Equals(Path.GetDirectoryName(previousPath), directory,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(previousPath, currentPath, StringComparison.OrdinalIgnoreCase))
+                    TryDeleteUploadFile(previousPath);
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                logger.LogWarning(exception, "Önceki Ek-16 dosyasının yolu okunamadı.");
+            }
         }
 
         //Yükleme artığını silmeyi deneme ve silme hatasını kaydetme

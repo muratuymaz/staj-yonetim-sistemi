@@ -168,8 +168,12 @@
                 <input type="file" name="file"
                        accept=".doc,.docx,.pdf,.jpg,.jpeg,.png" disabled />
 
-                <p id="documentUploadMessage" class="form-message" role="status">Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.</p>
                 <button class="primary-button upload-button" type="submit" disabled>Ek-16'yı Yükle</button>
+                <p id="documentUploadMessage" class="form-message" role="status">Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.</p>
+                <div class="document-approval-actions">
+                    <button id="confirmDocumentUpload" class="primary-button" type="button" hidden>Onayla ve Admine Gönder</button>
+                    <button id="cancelDocumentUpload" class="secondary-button" type="button" hidden>Belgeyi İptal Et</button>
+                </div>
             </div>
         </section>
     </form>

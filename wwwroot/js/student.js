@@ -120,14 +120,24 @@ async function loadSavedProfile() {
         });
 
         const canUploadDocument = savedProfile.profileStatus === "Approved";
+        const isCompleted = savedProfile.profileStatus === "Completed";
         documentUploadForm.dataset.approved = canUploadDocument ? "true" : "false";
         documentUploadForm.querySelector("input[name='file']").disabled = !canUploadDocument;
         documentUploadForm.querySelector("button[type='submit']").disabled = !canUploadDocument;
+
+        // Tamamlanan başvuruda öğrenci formunu düzenlemeye kapatma
+        profileForm.querySelectorAll("input:not([type='hidden']), select, textarea, button")
+            .forEach(input => input.disabled = isCompleted);
+
         documentUploadMessage.textContent = canUploadDocument
             ? "Formunuz onaylandı. Ek-16 belgenizi yükleyebilirsiniz."
-            : "Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.";
+            : isCompleted
+                ? "Başvurunuz tamamlandı. Öğrenci tarafından değişiklik yapılamaz."
+                : "Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.";
 
-        if (savedProfile.profileStatus === "Reviewing") {
+        if (isCompleted) {
+            profileFormMessage.textContent = "Başvurunuz tamamlandı. Bilgileriniz artık değiştirilemez.";
+        } else if (savedProfile.profileStatus === "Reviewing") {
             profileFormMessage.textContent = "Bilgi formunuz admin incelemesinde.";
         } else if (savedProfile.profileStatus === "Approved") {
             profileFormMessage.textContent = "Bilgi formunuz admin tarafından onaylandı.";

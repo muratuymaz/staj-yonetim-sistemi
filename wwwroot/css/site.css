@@ -477,6 +477,42 @@ textarea:focus {
     min-width: 950px;
 }
 
+/* Kayıtlı öğrenci listesi için sekme ve filtre alanları */
+.student-filters {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.student-tabs,
+.student-filter-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.student-filter-fields label {
+    flex: 1 1 220px;
+    margin: 0;
+}
+
+.student-filter-fields input,
+.student-filter-fields select {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+    padding: 12px 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.student-tabs .active-tab {
+    color: #ffffff;
+    border-color: #2563eb;
+    background: #2563eb;
+}
+
 .reference-table th,
 .registered-table th {
     position: sticky;

@@ -235,14 +235,51 @@ const approveStudentProfile = document.getElementById("approveStudentProfile");
 const requestProfileCorrection = document.getElementById("requestProfileCorrection");
 let selectedDocumentId = null;
 
-registeredNumberSearch?.addEventListener("input", () => {
-    filterStudentRows(
-        registeredNumberSearch,
-        ".registered-student-row",
-        registeredSearchEmpty,
-        registeredCount,
-        "öğrenci");
-});
+const studentSearch = document.getElementById("studentSearch");
+const studentStatusFilter = document.getElementById("studentStatusFilter");
+const allStudentsTab = document.getElementById("allStudentsTab");
+const completedStudentsTab = document.getElementById("completedStudentsTab");
+let showCompletedStudents = false;
+
+// Öğrenci bilgisi, numara ve başvuru durumuna göre kayıtları filtreleme
+function filterRegisteredStudents() {
+    const rows = document.querySelectorAll(".registered-student-row");
+    const search = studentSearch.value.trim().toLocaleLowerCase("tr-TR");
+    const number = registeredNumberSearch.value.trim();
+    const status = studentStatusFilter.value;
+    let visible = 0;
+
+    rows.forEach(row => {
+        const studentInfo = [row.dataset.studentName, row.dataset.userName,
+            row.dataset.studentNumber, row.dataset.department, row.dataset.email]
+            .join(" ").toLocaleLowerCase("tr-TR");
+        const matches = (!showCompletedStudents || row.dataset.statusKey === "completed") &&
+            (!status || row.dataset.status === status) &&
+            row.dataset.studentNumber.includes(number) && studentInfo.includes(search);
+        row.hidden = !matches;
+        if (matches) visible++;
+    });
+
+    registeredSearchEmpty.hidden = visible !== 0;
+    registeredCount.textContent = `${visible} / ${rows.length} öğrenci`;
+}
+
+// Seçilen sekmeye göre tamamlanan başvuruları gösterme
+function selectStudentTab(completed) {
+    showCompletedStudents = completed;
+    allStudentsTab.classList.toggle("active-tab", !completed);
+    completedStudentsTab.classList.toggle("active-tab", completed);
+    allStudentsTab.setAttribute("aria-pressed", String(!completed));
+    completedStudentsTab.setAttribute("aria-pressed", String(completed));
+    studentStatusFilter.value = "";
+    filterRegisteredStudents();
+}
+
+registeredNumberSearch?.addEventListener("input", filterRegisteredStudents);
+studentSearch?.addEventListener("input", filterRegisteredStudents);
+studentStatusFilter?.addEventListener("change", filterRegisteredStudents);
+allStudentsTab?.addEventListener("click", () => selectStudentTab(false));
+completedStudentsTab?.addEventListener("click", () => selectStudentTab(true));
 
 const fieldLabels = {
     FullName: "Ad soyad", IdentityNumber: "Kimlik no", Nationality: "Uyruk",

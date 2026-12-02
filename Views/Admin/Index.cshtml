@@ -136,6 +136,27 @@
             <span id="registeredCount" class="student-count-badge">@Model.Students.Count öğrenci</span>
         </div>
 
+        <div class="student-filters">
+            <div class="student-tabs" role="group" aria-label="Başvuru listesi">
+                <button id="allStudentsTab" class="secondary-button active-tab" type="button" aria-pressed="true">Tüm başvurular</button>
+                <button id="completedStudentsTab" class="secondary-button" type="button" aria-pressed="false">Tamamlananlar</button>
+            </div>
+            <div class="student-filter-fields">
+                <label for="studentSearch">Öğrenci bilgisi
+                    <input id="studentSearch" type="search" placeholder="Ad, kullanıcı adı, bölüm veya e-posta" />
+                </label>
+                <label for="studentStatusFilter">Başvuru durumu
+                    <select id="studentStatusFilter">
+                        <option value="">Tüm durumlar</option>
+                        @foreach (string status in Model.Students.Select(student => student.DocumentStatus).Distinct().OrderBy(status => status))
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </label>
+            </div>
+        </div>
+
         <div class="table-wrapper registered-table-wrapper" role="region" aria-label="Kayıtlı öğrenci hesapları" tabindex="0">
             <table class="admin-table student-table registered-table">
                 <thead>
@@ -158,7 +179,10 @@
                     @foreach (var student in Model.Students)
                     {
                         <tr class="registered-student-row" data-student-id="@student.Id"
-                            data-student-number="@student.StudentNumber" tabindex="0"
+                            data-student-number="@student.StudentNumber" data-student-name="@student.FullName"
+                            data-user-name="@student.UserName" data-department="@student.Department"
+                            data-email="@student.Email" data-status="@student.DocumentStatus"
+                            data-status-key="@student.DocumentStatusKey" tabindex="0"
                             aria-label="@student.FullName öğrenci kaydını aç">
                             <td><strong>@student.FullName</strong><small>@student.UserName</small></td>
                             <td>@(string.IsNullOrWhiteSpace(student.StudentNumber) ? "-" : student.StudentNumber)</td>
@@ -172,7 +196,7 @@
                         </tr>
                     }
                     <tr id="registeredSearchEmpty" hidden>
-                        <td colspan="7">Bu öğrenci numarasıyla eşleşen kayıt bulunamadı.</td>
+                        <td colspan="7">Filtrelerle eşleşen kayıt bulunamadı.</td>
                     </tr>
                 </tbody>
             </table>

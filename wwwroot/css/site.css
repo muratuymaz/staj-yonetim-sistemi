@@ -597,6 +597,48 @@ textarea:focus {
     font-size: 11px;
 }
 
+/* Admin belge raporundaki başlık ve kontrol alanlarını düzenleme */
+.document-report {
+    margin: 24px 0;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.document-report summary {
+    padding: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.document-report summary:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.document-report-content {
+    display: grid;
+    gap: 24px;
+    padding: 0 16px 16px;
+}
+
+.document-report-content h3,
+.document-report-content p {
+    margin: 0 0 12px;
+}
+
+.document-report-notice {
+    color: #64748b;
+}
+
+.document-report .admin-table th,
+.document-report .admin-table td {
+    white-space: normal;
+}
+
+.document-report .admin-table {
+    min-width: 540px;
+}
+
 .status-pill {
     display: inline-block;
     padding: 5px 9px;

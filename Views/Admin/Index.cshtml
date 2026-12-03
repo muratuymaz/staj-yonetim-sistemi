@@ -234,6 +234,8 @@
             </div>
         </div>
 
+        <partial name="_DocumentReport" />
+
         <form id="adminStudentForm" asp-controller="Admin" asp-action="SaveStudent" method="post">
             @Html.AntiForgeryToken()
             <input id="adminStudentId" name="studentId" type="hidden" />

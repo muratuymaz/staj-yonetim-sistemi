@@ -22,6 +22,9 @@ namespace StajYonetimSistemi.Controllers
 
         //Yüklenmesine izin verilen en büyük dosya boyutu
         private const long MaxFileSize = 10 * 1024 * 1024;
+        private const int DocumentSubmissionLeadDays = 30;
+        private static readonly TimeZoneInfo TurkeyTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "Turkey Standard Time" : "Europe/Istanbul");
 
         // Controller'ın veritabanı, dosya ve belge işlemlerindeki gerekli servisler
         public StudentController(
@@ -89,11 +92,8 @@ namespace StajYonetimSistemi.Controllers
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .ToList();
 
-            // Kayıtlı staj başlangıcından son teslim tarihini hesaplama
-            DateTime internshipStart = profile.InternshipStartDate.Date;
-            string? documentDeadline = internshipStart >= DateTime.MinValue.AddDays(30)
-                ? internshipStart.AddDays(-30).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
-                : null;
+            string? documentDeadline = GetDocumentDeadline(profile.InternshipStartDate)
+                ?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
             return Json(new { profile, profileStatus = GetProfileStatus(savedForm), documentDeadline });
         }
@@ -286,16 +286,25 @@ namespace StajYonetimSistemi.Controllers
             if (file.Length > MaxFileSize)
                 return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
 
+            StudentProfileForm form = CreateSavedForm(student, document);
+            DateTime? deadline = GetDocumentDeadline(form.InternshipStartDate);
+            if (form.HealthAidStatus is < 1 or > 6 || deadline == null ||
+                form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
+                return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
+
+            // Dosyayı işlemeden önce Türkiye saatine göre son teslim gününü kontrol etme
+            DateTime todayInTurkey = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TurkeyTimeZone).Date;
+            if (todayInTurkey > deadline.Value)
+            {
+                string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+                return Conflict($"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. Son teslim tarihi: {deadlineText}.");
+            }
+
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return BadRequest(validationError);
             string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (extension is not (".docx" or ".pdf"))
                 return BadRequest("Karşılaştırma için DOCX veya metin içeren PDF yükleyin.");
-
-            StudentProfileForm form = CreateSavedForm(student, document);
-            if (form.HealthAidStatus is < 1 or > 6 || form.InternshipStartDate == DateTime.MinValue ||
-                form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
-                return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
             DeletePendingUpload(userId);
             string token = Guid.NewGuid().ToString("N");
@@ -472,6 +481,15 @@ namespace StajYonetimSistemi.Controllers
         {
             return database.Documents.AnyAsync(item =>
                 item.StudentId == userId && item.Status == DocumentStatus.Completed, cancellationToken);
+        }
+
+        // Staj başlangıcından son teslim tarihini hesaplama
+        private static DateTime? GetDocumentDeadline(DateTime internshipStartDate)
+        {
+            DateTime startDate = internshipStartDate.Date;
+            return startDate >= DateTime.MinValue.AddDays(DocumentSubmissionLeadDays)
+                ? startDate.AddDays(-DocumentSubmissionLeadDays)
+                : null;
         }
 
         private static StudentProfileForm CreateSavedForm(Student student, Document? document)

@@ -162,6 +162,9 @@
             <div>
                 <p class="section-kicker">STAJ EVRAĞI</p>
                 <h2>Ek-16 evrakı</h2>
+                <div id="documentDeadline" hidden>
+                    <small class="field-hint">Son teslim tarihi: <strong id="documentDeadlineDate"></strong></small>
+                </div>
             </div>
 
             <div>
@@ -194,5 +197,5 @@
 
 @section Scripts {
     <script src="~/js/logout.js"></script>
-    <script src="~/js/student.js?v=6"></script>
+    <script src="~/js/student.js" asp-append-version="true"></script>
 }

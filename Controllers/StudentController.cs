@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Filters;
 using StajYonetimSistemi.Models;
@@ -88,7 +89,13 @@ namespace StajYonetimSistemi.Controllers
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .ToList();
 
-            return Json(new { profile, profileStatus = GetProfileStatus(savedForm) });
+            // Kayıtlı staj başlangıcından son teslim tarihini hesaplama
+            DateTime internshipStart = profile.InternshipStartDate.Date;
+            string? documentDeadline = internshipStart >= DateTime.MinValue.AddDays(30)
+                ? internshipStart.AddDays(-30).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+                : null;
+
+            return Json(new { profile, profileStatus = GetProfileStatus(savedForm), documentDeadline });
         }
 
         // Öğrenci bilgi formunu belgeden ayrı kaydetme

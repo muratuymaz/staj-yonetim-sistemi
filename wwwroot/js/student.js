@@ -95,6 +95,11 @@ async function loadSavedProfile() {
 
         const savedProfile = await response.json();
         const profile = savedProfile.profile;
+
+        // Son teslim tarihini kayıtlı staj bilgisi varsa gösterme
+        document.getElementById("documentDeadlineDate").textContent = savedProfile.documentDeadline ?? "";
+        document.getElementById("documentDeadline").hidden = !savedProfile.documentDeadline;
+
         const fields = {
             Email: profile.email,
             StudentNumber: profile.studentNumber,

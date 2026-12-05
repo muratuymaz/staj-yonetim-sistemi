@@ -287,18 +287,13 @@ namespace StajYonetimSistemi.Controllers
                 return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
 
             StudentProfileForm form = CreateSavedForm(student, document);
-            DateTime? deadline = GetDocumentDeadline(form.InternshipStartDate);
-            if (form.HealthAidStatus is < 1 or > 6 || deadline == null ||
+            if (form.HealthAidStatus is < 1 or > 6 ||
                 form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
                 return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
-            // Dosyayı işlemeden önce Türkiye saatine göre son teslim gününü kontrol etme
-            DateTime todayInTurkey = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TurkeyTimeZone).Date;
-            if (todayInTurkey > deadline.Value)
-            {
-                string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-                return Conflict($"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. Son teslim tarihi: {deadlineText}.");
-            }
+            string? deadlineError = GetDocumentDeadlineError(form.InternshipStartDate, DateTime.UtcNow);
+            if (deadlineError != null)
+                return Conflict(deadlineError);
 
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return BadRequest(validationError);
@@ -388,6 +383,16 @@ namespace StajYonetimSistemi.Controllers
             }
 
             StudentProfileForm form = CreateSavedForm(student, document);
+
+            // Onay anını teslim zamanı olarak alıp son teslim gününü tekrar kontrol etme
+            DateTime submittedAtUtc = DateTime.UtcNow;
+            string? deadlineError = GetDocumentDeadlineError(form.InternshipStartDate, submittedAtUtc);
+            if (deadlineError != null)
+            {
+                DeletePendingUpload(userId);
+                return Conflict(new { message = deadlineError, pendingUploadRemoved = true });
+            }
+
             DocumentReadResult extracted;
             List<FieldComparisonResult> comparisons;
             try
@@ -428,7 +433,7 @@ namespace StajYonetimSistemi.Controllers
                 document.OriginalFileName = Path.GetFileName(
                     HttpContext.Session.GetString("PendingDocumentFileName") ?? fileName);
                 document.FilePath = $"Uploads/Documents/{fileName}";
-                document.UploadedAt = DateTime.UtcNow;
+                document.UploadedAt = submittedAtUtc;
                 document.Status = DocumentStatus.Approved;
                 document.InternshipStartDate = form.InternshipStartDate;
                 document.InternshipEndDate = form.InternshipEndDate;
@@ -490,6 +495,21 @@ namespace StajYonetimSistemi.Controllers
             return startDate >= DateTime.MinValue.AddDays(DocumentSubmissionLeadDays)
                 ? startDate.AddDays(-DocumentSubmissionLeadDays)
                 : null;
+        }
+
+        // Yükleme ve onay işlemlerinde Türkiye saatine göre teslim gününü kontrol etme
+        private static string? GetDocumentDeadlineError(DateTime internshipStartDate, DateTime attemptedAtUtc)
+        {
+            DateTime? deadline = GetDocumentDeadline(internshipStartDate);
+            if (deadline == null)
+                return "Kaydedilmiş staj başlangıç tarihi geçersiz. Önce bilgi formunu güncelleyin.";
+
+            DateTime attemptedDay = TimeZoneInfo.ConvertTimeFromUtc(attemptedAtUtc, TurkeyTimeZone).Date;
+            if (attemptedDay <= deadline.Value)
+                return null;
+
+            string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            return $"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. Son teslim tarihi: {deadlineText}.";
         }
 
         private static StudentProfileForm CreateSavedForm(Student student, Document? document)

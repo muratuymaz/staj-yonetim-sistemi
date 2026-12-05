@@ -322,6 +322,11 @@ if (profileForm && profileFormMessage) {
                 confirmDocumentUpload.hidden = true;
                 cancelDocumentUpload.hidden = true;
                 await loadDocumentReport();
+            } else if (result?.pendingUploadRemoved) {
+                confirmDocumentUpload.hidden = true;
+                cancelDocumentUpload.hidden = true;
+                documentReport.hidden = true;
+                await loadDocumentReport().catch(() => {});
             } else if (result?.fieldComparisons) {
                 showUploadComparison(result.fieldComparisons, false);
             }

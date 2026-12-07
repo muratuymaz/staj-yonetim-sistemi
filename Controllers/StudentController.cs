@@ -277,10 +277,10 @@ namespace StajYonetimSistemi.Controllers
             if (student == null) return NotFound("Öğrenci hesabı bulunamadı.");
 
             Document? document = await LatestStudentDocument(userId, cancellationToken);
-            if (CanUploadDocument(document) == false)
-                return Conflict("Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
             if (await IsCompleted(userId, cancellationToken))
                 return Conflict("Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
+            if (CanUploadDocument(document) == false)
+                return Conflict("Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
             if (file == null || file.Length == 0)
                 return BadRequest("Lütfen Ek-16 dosyası seçin.");
             if (file.Length > MaxFileSize)

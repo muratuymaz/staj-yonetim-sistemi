@@ -19,6 +19,14 @@ public class StudentProfileForm
     private DateTime internshipStartDate;
     private DateTime internshipEndDate;
     private List<string> internshipDays = new List<string>();
+    private string? googleFormUrl = "";
+
+    // Google Form bağlantısını tutma
+    public string? GoogleFormUrl
+    {
+        get { return googleFormUrl; }
+        set { googleFormUrl = value; }
+    }
 
     // Öğrenci kimlik bilgilerini tutma
     [Required]

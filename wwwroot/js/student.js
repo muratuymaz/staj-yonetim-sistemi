@@ -114,6 +114,7 @@ async function loadSavedProfile() {
             AcademicYear: profile.academicYear,
             PreviousInternshipDays: profile.previousInternshipDays,
             HealthAidStatus: profile.healthAidStatus,
+            GoogleFormUrl: profile.googleFormUrl,
             InternshipStartDate: profile.internshipStartDate?.substring(0, 10),
             InternshipEndDate: profile.internshipEndDate?.substring(0, 10)
         };

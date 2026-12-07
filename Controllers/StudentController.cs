@@ -86,6 +86,8 @@ namespace StajYonetimSistemi.Controllers
                 .ThenByDescending(document => document.Id)
                 .FirstOrDefault();
 
+            profile.GoogleFormUrl = savedForm?.GoogleFormUrl ?? "";
+
             profile.InternshipStartDate = savedForm?.InternshipStartDate ?? DateTime.MinValue;
             profile.InternshipEndDate = savedForm?.InternshipEndDate ?? DateTime.MinValue;
             profile.InternshipDays = (savedForm?.WeeklyWorkDays ?? "")
@@ -105,6 +107,19 @@ namespace StajYonetimSistemi.Controllers
             [FromForm] StudentProfileForm form,
             CancellationToken cancellationToken)
         {
+            // Google Form bağlantısının adres biçimini kontrol etme
+            string googleFormUrl = (form.GoogleFormUrl ?? "").Trim();
+            if (googleFormUrl != "")
+            {
+                bool isValidUrl = Uri.TryCreate(googleFormUrl, UriKind.Absolute, out Uri? formUri);
+                if (isValidUrl == false || formUri == null || formUri.Scheme != Uri.UriSchemeHttps ||
+                    !((formUri.Host == "docs.google.com" && formUri.AbsolutePath.StartsWith("/forms/")) ||
+                      (formUri.Host == "forms.gle" && formUri.AbsolutePath.Length > 1)))
+                {
+                    return BadRequest("Geçerli bir Google Form bağlantısı girin.");
+                }
+            }
+
             if (!ModelState.IsValid || form.BirthDate == DateTime.MinValue ||
                 form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
                 return BadRequest("Öğrenci bilgilerini kontrol edin.");
@@ -185,6 +200,7 @@ namespace StajYonetimSistemi.Controllers
             savedForm.InternshipStartDate = form.InternshipStartDate;
             savedForm.InternshipEndDate = form.InternshipEndDate;
             savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
+            savedForm.GoogleFormUrl = googleFormUrl;
             savedForm.Status = DocumentStatus.ProfileReviewing;
 
             await database.SaveChangesAsync(cancellationToken);

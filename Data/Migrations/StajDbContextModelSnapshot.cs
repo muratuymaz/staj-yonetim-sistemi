@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -23,6 +23,13 @@ namespace StajYonetimSistemi.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("GoogleFormSubmitted")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GoogleFormUrl")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

@@ -8,6 +8,29 @@ public class Document
     private string filePath = "";
     private DateTime uploadedAt = DateTime.UtcNow;
     private string status = DocumentStatus.Uploaded;
+    private string googleFormUrl = "";
+    private bool googleFormSubmitted;
+
+    // Öğrencinin girdiği Google Form bağlantısını tutma
+    public string GoogleFormUrl
+    {
+        get { return googleFormUrl; }
+        set { googleFormUrl = value; }
+    }
+
+    // Google Form'a gönderimin başarılı olup olmadığını tutma
+    public bool GoogleFormSubmitted
+    {
+        get
+        {
+            return googleFormSubmitted;
+        }
+
+        set
+        {
+            googleFormSubmitted = value;
+        }
+    }
 
     // Kayıt kimliğini tutma
     public int Id

@@ -18,7 +18,53 @@ public sealed class DocumentFieldComparisonService
             ToProfile(document), ToProfile(form));
         results.Add(CompareDate("InternshipStartDate", document.InternshipStartDate, form.InternshipStartDate));
         results.Add(CompareDate("InternshipEndDate", document.InternshipEndDate, form.InternshipEndDate));
+        results.Add(CompareInternshipDays(document, form));
         return results;
+    }
+
+    // Hesaplanan staj günlerini belgeden okunan toplamla karşılaştırma
+    private static FieldComparisonResult CompareInternshipDays(DocumentReadResult document, StudentProfileForm form)
+    {
+        InternshipDayCalculator calculator = new InternshipDayCalculator();
+        Nullable<int> totalDays = calculator.Calculate(form.InternshipStartDate, form.InternshipEndDate, form.InternshipDays);
+        string documentDays = "";
+        string calculatedDays = "";
+
+        if (document.InternshipDayCount.HasValue)
+        {
+            documentDays = document.InternshipDayCount.Value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (totalDays.HasValue)
+        {
+            calculatedDays = totalDays.Value.ToString(CultureInfo.InvariantCulture);
+        }
+        string status;
+
+        if (totalDays == null)
+        {
+            status = FieldComparisonStatus.CalculationUnavailable;
+        }
+        else if (document.InternshipDayCount == null)
+        {
+            status = FieldComparisonStatus.Unreadable;
+        }
+        else if (document.InternshipDayCount.Value == totalDays.Value)
+        {
+            status = FieldComparisonStatus.Match;
+        }
+        else
+        {
+            status = FieldComparisonStatus.Mismatch;
+        }
+
+        return new FieldComparisonResult
+        {
+            FieldName = "InternshipDayCount",
+            DocumentValue = documentDays,
+            FormValue = calculatedDays,
+            Status = status
+        };
     }
 
     // Belge bilgilerini test veri setindeki kayıtla karşılaştırma

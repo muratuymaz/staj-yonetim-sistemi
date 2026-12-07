@@ -287,7 +287,8 @@ const fieldLabels = {
     Department: "Bölüm", AcademicYear: "Ek-16 teslim yılı / yarıyılı",
     PreviousInternshipDays: "Önceki staj günleri", Email: "E-posta",
     PhoneNumber: "Telefon", HealthAidStatus: "Sağlık yardımı statüsü",
-    InternshipStartDate: "Staj başlangıcı", InternshipEndDate: "Staj bitişi"
+    InternshipStartDate: "Staj başlangıcı", InternshipEndDate: "Staj bitişi",
+    InternshipDayCount: "Toplam staj günü"
 };
 
 // Belge, form ve referans alanlarının karşılaştırma tablosunu oluşturma
@@ -309,6 +310,7 @@ function renderComparisonRows(targetId, comparisons, unreadableText, emptyText) 
         const row = document.createElement("tr");
         const status = item.status === "match" ? "Eşleşiyor"
             : item.status === "mismatch" ? "Uyuşmuyor"
+            : item.status === "calculationUnavailable" ? "Tatil takvimi veya form bilgileri yetersiz"
             : item.status === "formValueMissing" ? "Referans değeri boş"
             : unreadableText;
 

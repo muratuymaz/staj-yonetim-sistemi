@@ -7,6 +7,7 @@ public static class FieldComparisonStatus
     public const string Mismatch = "mismatch";
     public const string Unreadable = "unreadable";
     public const string FormValueMissing = "formValueMissing";
+    public const string CalculationUnavailable = "calculationUnavailable";
 }
 
 // Tek bir alanın karşılaştırma sonucunu tutma

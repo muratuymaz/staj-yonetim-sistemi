@@ -25,12 +25,13 @@ const comparisonLabels = {
     Address: "Adres", AcademicYear: "Teslim yılı / yarıyılı",
     PreviousInternshipDays: "Önceki staj günleri", Email: "E-posta",
     PhoneNumber: "Telefon", HealthAidStatus: "Sağlık yardımı statüsü", InternshipStartDate: "Staj başlangıcı",
-    InternshipEndDate: "Staj bitişi"
+    InternshipEndDate: "Staj bitişi", InternshipDayCount: "Toplam staj günü"
 };
 
 const comparisonStatuses = {
     match: "Eşleşiyor", mismatch: "Uyuşmuyor",
-    unreadable: "Belgeden okunamadı", formValueMissing: "Formda boş"
+    unreadable: "Belgeden okunamadı", formValueMissing: "Formda boş",
+    calculationUnavailable: "Tatil takvimi veya form bilgileri yetersiz"
 };
 
 // Son yüklenen Ek-16 belgesinin kontrol sonucunu gösterme

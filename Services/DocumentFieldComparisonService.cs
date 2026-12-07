@@ -251,11 +251,17 @@ public sealed class DocumentFieldComparisonService
     // Tarihleri aynı biçime getirip karşılaştırma
     private static FieldComparisonResult CompareDate(
         string field,
-        DateTime? left,
-        DateTime? right)
+        Nullable<DateTime> left,
+        Nullable<DateTime> right)
     {
-        string? leftText = left?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        string? leftText = null;
         string? rightText = null;
+
+        if (left.HasValue)
+        {
+            leftText = left.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        }
+
         if (right.HasValue && right.Value != DateTime.MinValue)
         {
             rightText = right.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
@@ -268,11 +274,21 @@ public sealed class DocumentFieldComparisonService
     // Sayısal değerleri karşılaştırma
     private static FieldComparisonResult CompareNumber(
         string field,
-        int? left,
-        int? right)
+        Nullable<int> left,
+        Nullable<int> right)
     {
-        string? leftText = left?.ToString(CultureInfo.InvariantCulture);
-        string? rightText = right?.ToString(CultureInfo.InvariantCulture);
+        string? leftText = null;
+        string? rightText = null;
+
+        if (left.HasValue)
+        {
+            leftText = left.Value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (right.HasValue)
+        {
+            rightText = right.Value.ToString(CultureInfo.InvariantCulture);
+        }
 
         return CompareValues(field, leftText, rightText,
             NormalizeNumber(leftText), NormalizeNumber(rightText));
@@ -316,7 +332,12 @@ public sealed class DocumentFieldComparisonService
     // Metindeki boşluk ve büyük küçük harf farklarını düzenleme
     private static string NormalizeText(string? value)
     {
-        return Regex.Replace(value ?? "", @"\s+", " ")
+        if (value == null)
+        {
+            value = "";
+        }
+
+        return Regex.Replace(value, @"\s+", " ")
             .Trim()
             .ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
     }
@@ -324,13 +345,23 @@ public sealed class DocumentFieldComparisonService
     // Rakam dışındaki karakterleri kaldırma
     private static string NormalizeDigits(string? value)
     {
-        return Regex.Replace(value ?? "", @"\D", "");
+        if (value == null)
+        {
+            value = "";
+        }
+
+        return Regex.Replace(value, @"\D", "");
     }
 
     // E-posta adresini karşılaştırmaya hazırlama
     private static string NormalizeEmail(string? value)
     {
-        return (value ?? "").Trim().ToUpperInvariant();
+        if (value == null)
+        {
+            value = "";
+        }
+
+        return value.Trim().ToUpperInvariant();
     }
 
     // Aynı uyruk ifadelerini ortak bir değere çevirme
@@ -387,14 +418,14 @@ public sealed class DocumentFieldComparisonService
         public string? FullName { get; set; }
         public string? IdentityNumber { get; set; }
         public string? Nationality { get; set; }
-        public DateTime? BirthDate { get; set; }
+        public Nullable<DateTime> BirthDate { get; set; }
         public string? StudentNumber { get; set; }
         public string? Address { get; set; }
         public string? Department { get; set; }
         public string? AcademicYear { get; set; }
-        public int? PreviousInternshipDays { get; set; }
+        public Nullable<int> PreviousInternshipDays { get; set; }
         public string? Email { get; set; }
         public string? PhoneNumber { get; set; }
-        public int? HealthAidStatus { get; set; }
+        public Nullable<int> HealthAidStatus { get; set; }
     }
 }

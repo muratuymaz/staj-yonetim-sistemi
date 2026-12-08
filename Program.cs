@@ -32,6 +32,10 @@ builder.Services.AddControllersWithViews();
 // Şifre işlemlerini kullanıma hazırlama
 builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<DocumentFileValidator>();
+// Belge okuyucularını ortak okuma servisine istek kapsamında sağlar.
+builder.Services.AddScoped<PdfDocumentReader>();
+builder.Services.AddScoped<WordDocumentReader>();
+builder.Services.AddScoped<ImageDocumentReader>();
 // Document AI istemcisini uygulama boyunca yeniden kullanmak için tek örnek olarak oluşturma.
 builder.Services.AddSingleton(provider =>
 {

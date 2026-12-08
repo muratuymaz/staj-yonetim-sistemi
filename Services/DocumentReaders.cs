@@ -49,3 +49,15 @@ public class WordDocumentReader : DocumentReader
                 .Where(line => !string.IsNullOrWhiteSpace(line)));
     }
 }
+
+// Görsel dosyalarını Document AI OCR servisine gönderir.
+public sealed class ImageDocumentReader(DocumentAiReaderService documentAiReader)
+{
+    // JPG, JPEG veya PNG dosyasını OCR ile okuyup tanınan metni döndürür.
+    public Task<string> ReadTextAsync(
+        string filePath,
+        CancellationToken cancellationToken = default)
+    {
+        return documentAiReader.ReadTextAsync(filePath, cancellationToken);
+    }
+}

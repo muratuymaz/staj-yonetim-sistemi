@@ -314,8 +314,8 @@ namespace StajYonetimSistemi.Controllers
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return BadRequest(validationError);
             string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (extension is not (".docx" or ".pdf"))
-                return BadRequest("Karşılaştırma için DOCX veya metin içeren PDF yükleyin.");
+            if (extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
+                return BadRequest("Yalnızca DOCX, PDF, JPG, JPEG ve PNG dosyaları yükleyebilirsiniz.");
 
             DeletePendingUpload(userId);
             string token = Guid.NewGuid().ToString("N");
@@ -328,7 +328,10 @@ namespace StajYonetimSistemi.Controllers
                 {
                     await file.CopyToAsync(output, cancellationToken);
                 }
-                string text = documentReaderService.ReadText(pendingPath);
+                // Belge türüne uygun yerel okuyucuyu veya gerektiğinde OCR'ı asenkron çalıştırır.
+                string text = await documentReaderService.ReadTextAsync(
+                    pendingPath,
+                    cancellationToken);
                 if (string.IsNullOrWhiteSpace(text))
                     throw new InvalidDataException("Belgeden okunabilir metin alınamadı.");
 
@@ -413,7 +416,10 @@ namespace StajYonetimSistemi.Controllers
             List<FieldComparisonResult> comparisons;
             try
             {
-                string text = documentReaderService.ReadText(pendingPath);
+                // Onay sırasında dosyayı aynı ortak okuma akışından yeniden geçirir.
+                string text = await documentReaderService.ReadTextAsync(
+                    pendingPath,
+                    cancellationToken);
                 extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
                 comparisons = documentFieldComparisonService.Compare(extracted, form);
             }
@@ -594,7 +600,8 @@ namespace StajYonetimSistemi.Controllers
         {
             string? token = HttpContext.Session.GetString("PendingDocumentToken");
             string? extension = HttpContext.Session.GetString("PendingDocumentExtension");
-            if (!Guid.TryParseExact(token, "N", out _) || extension is not (".docx" or ".pdf"))
+            if (!Guid.TryParseExact(token, "N", out _) ||
+                extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
                 return null;
 
             return Path.Combine(GetPendingDirectory(), $"{userId}_{token}{extension}");

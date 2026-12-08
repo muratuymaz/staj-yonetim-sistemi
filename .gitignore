@@ -25,3 +25,6 @@ Uploads/PendingDocuments/*
 # Windows sistem dosyaları
 Thumbs.db
 Desktop.ini
+
+# OCR için API key klasörü
+/keys/

@@ -14,4 +14,8 @@
     <PackageReference Include="SkiaSharp" Version="3.119.2" />
     <PackageReference Include="OpenMcdf" Version="3.3.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Templates/Ek17.xlsx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

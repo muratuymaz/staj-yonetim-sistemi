@@ -207,40 +207,48 @@
         <div class="admin-card-heading">
             <div>
                 <h2 id="detailStudentName">Öğrenci bilgileri</h2>
-                <p id="detailDocumentStatus" class="description"></p>
             </div>
             <button id="closeStudentDetails" class="secondary-button" type="button">Kapat</button>
         </div>
 
         <p id="detailMessage" class="form-message" role="status"></p>
 
-        <div class="dataset-preview">
-            <h3>Kayıtlı öğrenci ve CSV referansı</h3>
-            <div class="table-wrapper">
+        <details id="referenceComparisonSection" class="document-report">
+            <summary>Kayıtlı öğrenci ve CSV referansı</summary>
+            <div class="document-report-content">
+            <p id="referenceComparisonSummary" role="status"></p>
+            <button id="referenceComparisonToggle" class="secondary-button" type="button" hidden>Tüm alanları göster</button>
+            <div id="referenceComparisonTable" class="table-wrapper" hidden>
                 <table class="admin-table">
                     <thead><tr><th>Alan</th><th>Kayıtlı değer</th><th>CSV referansı</th><th>Sonuç</th></tr></thead>
                     <tbody id="referenceComparisonRows"></tbody>
                 </table>
             </div>
-        </div>
+            </div>
+        </details>
 
-        <div class="dataset-preview">
-            <h3>Ek-16 belgesi ve öğrenci formu</h3>
-            <div class="table-wrapper">
+        <details id="documentComparisonSection" class="document-report">
+            <summary>Ek-16 belgesi ve öğrenci formu</summary>
+            <div class="document-report-content">
+            <p id="documentComparisonSummary" role="status"></p>
+            <button id="documentComparisonToggle" class="secondary-button" type="button" hidden>Tüm alanları göster</button>
+            <div id="documentComparisonTable" class="table-wrapper" hidden>
                 <table class="admin-table">
                     <thead><tr><th>Alan</th><th>Belgedeki değer</th><th>Formdaki değer</th><th>Sonuç</th></tr></thead>
                     <tbody id="documentComparisonRows"></tbody>
                 </table>
             </div>
-        </div>
+            </div>
+        </details>
 
         <partial name="_DocumentReport" />
 
         <form id="adminStudentForm" asp-controller="Admin" asp-action="SaveStudent" method="post">
             @Html.AntiForgeryToken()
             <input id="adminStudentId" name="studentId" type="hidden" />
-            <div class="form-section">
-                <h3>Kayıtlı öğrenci bilgilerini düzenle</h3>
+            <details id="adminStudentEdit" class="document-report">
+                <summary>Kayıtlı öğrenci bilgilerini düzenle</summary>
+                <div class="document-report-content form-section">
                 <div class="form-grid two-columns">
                     <div class="form-group"><label for="adminFullName">Ad soyad</label><input id="adminFullName" name="FullName" required /></div>
                     <div class="form-group"><label for="adminStudentNumber">Öğrenci no</label><input id="adminStudentNumber" name="StudentNumber" required /></div>
@@ -276,9 +284,12 @@
                         </div>
                     </fieldset>
                 </div>
-            </div>
+                    <div class="admin-detail-actions">
+                        <button id="saveAdminStudent" class="primary-button" type="submit">Bilgileri kaydet</button>
+                    </div>
+                </div>
+            </details>
             <div class="admin-detail-actions">
-                <button id="saveAdminStudent" class="primary-button" type="submit">Bilgileri kaydet</button>
                 <button id="approveStudentProfile" class="secondary-button" type="button" disabled>Formu onayla</button>
                 <button id="requestProfileCorrection" class="secondary-button" type="button" disabled>Düzeltme iste</button>
                 <button id="completeAdminDocument" class="secondary-button" type="button">Tamamlandı olarak işaretle</button>
@@ -290,5 +301,5 @@
 
 @section Scripts {
     <script src="~/js/logout.js"></script>
-    <script src="~/js/admin.js?v=8"></script>
+    <script src="~/js/admin.js" asp-append-version="true"></script>
 }

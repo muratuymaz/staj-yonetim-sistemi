@@ -292,36 +292,59 @@ const fieldLabels = {
 };
 
 // Belge, form ve referans alanlarının karşılaştırma tablosunu oluşturma
-function renderComparisonRows(targetId, comparisons, unreadableText, emptyText) {
+function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, successText) {
     const target = document.getElementById(targetId);
+    const prefix = targetId.replace("Rows", "");
+    const summary = document.getElementById(`${prefix}Summary`);
+    const toggle = document.getElementById(`${prefix}Toggle`);
+    const table = document.getElementById(`${prefix}Table`);
     target.replaceChildren();
+    toggle.hidden = true;
+    toggle.onclick = null;
+    table.hidden = true;
 
-    if (!comparisons) {
-        const row = document.createElement("tr");
-        const cell = document.createElement("td");
-        cell.colSpan = 4;
-        cell.textContent = emptyText;
-        row.append(cell);
-        target.append(row);
+    if (!comparisons?.length) {
+        summary.textContent = emptyText;
         return;
     }
 
-    for (const item of comparisons) {
-        const row = document.createElement("tr");
-        const status = item.status === "match" ? "Eşleşiyor"
-            : item.status === "mismatch" ? "Uyuşmuyor"
-            : item.status === "calculationUnavailable" ? "Tatil takvimi veya form bilgileri yetersiz"
-            : item.status === "formValueMissing" ? "Referans değeri boş"
-            : unreadableText;
+    const problems = comparisons.filter(item => item.status !== "match");
+    summary.textContent = problems.length
+        ? `${problems.length} alanda uyuşmazlık veya eksik bilgi var.`
+        : successText;
+    toggle.hidden = false;
+    toggle.setAttribute("aria-expanded", "false");
 
-        for (const value of [fieldLabels[item.fieldName] ?? item.fieldName,
-            item.documentValue || "—", item.formValue || "—", status]) {
-            const cell = document.createElement("td");
-            cell.textContent = value;
-            row.append(cell);
+    // İlk görünümde yalnızca sorunlu alanları gösterme
+    function showRows(showAll) {
+        target.replaceChildren();
+        table.hidden = !showAll && problems.length === 0;
+        toggle.textContent = showAll ? "Yalnızca sorunlu alanları göster" : "Tüm alanları göster";
+        toggle.setAttribute("aria-expanded", String(showAll));
+        for (const item of showAll ? comparisons : problems) {
+            const row = document.createElement("tr");
+            const status = item.status === "match" ? "Eşleşiyor"
+                : item.status === "mismatch" ? "Uyuşmuyor"
+                : item.status === "calculationUnavailable" ? "Tatil takvimi veya form bilgileri yetersiz"
+                : item.status === "formValueMissing" ? "Karşılaştırma değeri boş"
+                : unreadableText;
+
+            for (const value of [fieldLabels[item.fieldName] ?? item.fieldName,
+                item.documentValue || "—", item.formValue || "—", status]) {
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.append(cell);
+            }
+            target.append(row);
         }
-        target.append(row);
     }
+
+    let showAll = false;
+    showRows(showAll);
+    toggle.onclick = () => {
+        showAll = !showAll;
+        showRows(showAll);
+    };
 }
 
 function fillAdminForm(profile) {
@@ -350,7 +373,12 @@ function fillAdminForm(profile) {
 // Seçilen öğrencinin form, belge ve referans bilgilerini yükleme
 async function showStudentDetails(studentId) {
     detailPanel.hidden = false;
+    document.getElementById("adminStudentEdit").open = false;
+    document.getElementById("referenceComparisonSection").open = false;
+    document.getElementById("documentComparisonSection").open = false;
     detailMessage.textContent = "Öğrenci bilgileri yükleniyor...";
+    renderComparisonRows("referenceComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
+    renderComparisonRows("documentComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
 
     try {
         const response = await fetch(`/Admin/StudentDetails?studentId=${studentId}`);
@@ -359,9 +387,6 @@ async function showStudentDetails(studentId) {
         document.getElementById("adminStudentId").value = data.studentId;
         document.getElementById("detailStudentName").textContent =
             data.profile.fullName || data.userName;
-        document.getElementById("detailDocumentStatus").textContent = data.documentName
-            ? `${data.documentName} — ${data.documentStatus}`
-            : data.profileStatusText;
         selectedDocumentId = data.documentId;
         deleteAdminDocument.disabled = !data.documentId;
         fillAdminForm(data.profile);
@@ -369,10 +394,11 @@ async function showStudentDetails(studentId) {
         adminStudentForm.elements.namedItem("InternshipEndDate").required = !!data.documentId;
 
         renderComparisonRows("referenceComparisonRows", data.referenceComparisons,
-            "Kayıtlı bilgi yok", "CSV referansı bulunamadı.");
+            "Kayıtlı bilgi yok", "CSV referansı bulunamadı.", "Öğrenci formu ve CSV bilgileri eşleşiyor.");
         renderComparisonRows("documentComparisonRows", data.documentComparisons,
             "Belgeden okunamadı", data.documentName
-                ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi yüklenmedi.");
+                ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi bekleniyor.",
+            "Ek-16 belgesi ve öğrenci formu eşleşiyor.");
 
         completeAdminDocument.disabled = !data.canComplete;
         approveStudentProfile.disabled = !data.canApproveProfile;

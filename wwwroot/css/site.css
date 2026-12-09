@@ -541,6 +541,23 @@ textarea:focus {
     width: auto;
 }
 
+/* Öğrenci detayındaki bölümler arasındaki boşlukları düzenleme */
+#adminStudentDetails .admin-card-heading {
+    margin-bottom: 16px;
+}
+
+#detailMessage:empty {
+    display: none;
+}
+
+#adminStudentDetails .document-report {
+    margin: 12px 0;
+}
+
+#adminStudentDetails .admin-detail-actions {
+    margin-top: 16px;
+}
+
 .danger-button {
     color: #b91c1c;
     border-color: #fecaca;

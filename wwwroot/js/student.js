@@ -232,6 +232,7 @@ if (profileForm && profileFormMessage) {
         if (!comparisons) return;
 
         documentReport.hidden = false;
+        documentReport.open = true;
         documentReportStatus.textContent = isPending ? "Belge öğrenci onayı bekliyor" : "Belgede uyuşmayan alanlar var";
         documentReportRows.replaceChildren();
         const mismatches = comparisons.filter(item => item.status !== "match").length;

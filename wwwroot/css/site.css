@@ -323,6 +323,30 @@ textarea:focus {
     margin-top: 16px;
 }
 
+/* Öğrenci panelindeki belge kontrol sonucunu açılır alanda gösterme */
+.student-document-report {
+    margin-top: 24px;
+}
+
+.student-document-report summary {
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.student-document-report summary:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 4px;
+}
+
+.student-document-report-content {
+    margin-top: 20px;
+}
+
+.student-document-report .table-wrapper {
+    margin-top: 16px;
+}
+
 .admin-page {
     width: 100%;
     max-width: 1180px;

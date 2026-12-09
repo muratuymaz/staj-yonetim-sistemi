@@ -189,9 +189,9 @@
         </section>
     </form>
 
-    <section id="documentReport" class="panel-card" hidden>
-        <p class="section-kicker">SON EK-16 BELGESİ</p>
-        <h2>Belge kontrol sonucu</h2>
+    <details id="documentReport" class="panel-card student-document-report" hidden>
+        <summary>Belge kontrol sonucu</summary>
+        <div class="student-document-report-content">
         <p id="documentReportStatus" role="status"></p>
         <p id="documentReportSummary" class="description"></p>
         <div class="table-wrapper">
@@ -200,7 +200,8 @@
                 <tbody id="documentReportRows"></tbody>
             </table>
         </div>
-    </section>
+        </div>
+    </details>
 </div>
 
 @section Scripts {

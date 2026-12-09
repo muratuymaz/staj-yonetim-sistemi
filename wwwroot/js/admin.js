@@ -291,6 +291,36 @@ const fieldLabels = {
     InternshipDayCount: "Toplam staj günü"
 };
 
+// Belgeden çıkarılan alanları ve okunamayan değerleri raporda gösterme
+function renderDocumentReadRows(comparisons, emptyText) {
+    const target = document.getElementById("documentReadRows");
+    target.replaceChildren();
+
+    if (!comparisons?.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 3;
+        cell.textContent = emptyText;
+        row.append(cell);
+        target.append(row);
+        return;
+    }
+
+    for (const item of comparisons) {
+        const row = document.createElement("tr");
+        const field = document.createElement("th");
+        field.scope = "row";
+        field.textContent = fieldLabels[item.fieldName] ?? item.fieldName;
+        const value = document.createElement("td");
+        const documentValue = item.documentValue?.trim();
+        value.textContent = documentValue || "—";
+        const status = document.createElement("td");
+        status.textContent = documentValue ? "Okundu" : "Belgeden okunamadı";
+        row.append(field, value, status);
+        target.append(row);
+    }
+}
+
 // Belge, form ve referans alanlarının karşılaştırma tablosunu oluşturma
 function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, successText) {
     const target = document.getElementById(targetId);
@@ -376,7 +406,9 @@ async function showStudentDetails(studentId) {
     document.getElementById("adminStudentEdit").open = false;
     document.getElementById("referenceComparisonSection").open = false;
     document.getElementById("documentComparisonSection").open = false;
+    document.getElementById("adminDocumentReport").open = false;
     detailMessage.textContent = "Öğrenci bilgileri yükleniyor...";
+    renderDocumentReadRows(null, "Belge okuma sonucu yükleniyor...");
     renderComparisonRows("referenceComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
     renderComparisonRows("documentComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
 
@@ -399,6 +431,8 @@ async function showStudentDetails(studentId) {
             "Belgeden okunamadı", data.documentName
                 ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi bekleniyor.",
             "Ek-16 belgesi ve öğrenci formu eşleşiyor.");
+        renderDocumentReadRows(data.documentComparisons, data.documentName
+            ? "Belge okuma sonucu bulunamadı." : "Ek-16 belgesi bekleniyor.");
 
         completeAdminDocument.disabled = !data.canComplete;
         approveStudentProfile.disabled = !data.canApproveProfile;

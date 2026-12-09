@@ -1,20 +1,17 @@
-@* Admin belge raporunun servis bağlantıları öncesindeki görünümünü hazırlama *@
-<details class="document-report">
-    <summary>Belge inceleme raporu <span class="status-pill status-not-uploaded">Prototip</span></summary>
+@* Adminin belgeden okunan bilgileri ve kontrol alanlarını görüntülemesi *@
+<details id="adminDocumentReport" class="document-report">
+    <summary>Belge inceleme raporu</summary>
 
     <div class="document-report-content">
-        <p class="document-report-notice">Rapor sonuçları henüz bağlanmadı.</p>
+        <p class="document-report-notice">Alan ve tarih kontrolleri ile işveren ve onay alanları henüz bağlanmadı.</p>
 
         <section aria-labelledby="reportOcrTitle">
             <h3 id="reportOcrTitle">Belgeden okunan alanlar</h3>
             <div class="table-wrapper">
                 <table class="admin-table">
                     <thead><tr><th scope="col">Alan</th><th scope="col">Okunan değer</th><th scope="col">Okuma sonucu</th></tr></thead>
-                    <tbody>
-                        @foreach (string field in new[] { "Ad soyad", "Kimlik no / uyruk", "Öğrenci no", "Doğum tarihi", "Bölüm", "Adres", "E-posta / telefon", "Teslim yılı / yarıyılı", "Sağlık yardımı statüsü" })
-                        {
-                            <tr><th scope="row">@field</th><td>—</td><td>Sonuç bekleniyor</td></tr>
-                        }
+                    <tbody id="documentReadRows">
+                        <tr><td colspan="3">Belge okuma sonucu bekleniyor.</td></tr>
                     </tbody>
                 </table>
             </div>

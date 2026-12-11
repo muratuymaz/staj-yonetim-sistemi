@@ -337,6 +337,7 @@ namespace StajYonetimSistemi.Controllers
 
                 DocumentReadResult extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
                 List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
+                DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
                 if (!matches)
                 {
@@ -345,6 +346,19 @@ namespace StajYonetimSistemi.Controllers
                     {
                         message = "Belgedeki bilgiler form ile eşleşmedi. Ek-16'yı düzeltip yeniden yükleyin.",
                         fieldComparisons = comparisons,
+                        engineerCountRule,
+                        awaitingStudentApproval = false
+                    });
+                }
+
+                if (engineerCountRule.BlocksApproval)
+                {
+                    TryDeleteUploadFile(pendingPath);
+                    return Ok(new
+                    {
+                        message = engineerCountRule.Message,
+                        fieldComparisons = comparisons,
+                        engineerCountRule,
                         awaitingStudentApproval = false
                     });
                 }
@@ -354,8 +368,11 @@ namespace StajYonetimSistemi.Controllers
                 HttpContext.Session.SetString("PendingDocumentFileName", Path.GetFileName(file.FileName));
                 return Ok(new
                 {
-                    message = "Belgedeki bilgiler form ile eşleşti. Admine göndermek için onaylayın.",
+                    message = engineerCountRule.Status == DocumentRuleStatus.Warning
+                        ? $"Belgedeki bilgiler form ile eşleşti. {engineerCountRule.Message} Admine göndermek için onaylayın."
+                        : "Belgedeki bilgiler form ile eşleşti. Admine göndermek için onaylayın.",
                     fieldComparisons = comparisons,
+                    engineerCountRule,
                     awaitingStudentApproval = true
                 });
             }
@@ -414,6 +431,7 @@ namespace StajYonetimSistemi.Controllers
 
             DocumentReadResult extracted;
             List<FieldComparisonResult> comparisons;
+            DocumentRuleResult engineerCountRule;
             try
             {
                 // Onay sırasında dosyayı aynı ortak okuma akışından yeniden geçirir.
@@ -422,6 +440,7 @@ namespace StajYonetimSistemi.Controllers
                     cancellationToken);
                 extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
                 comparisons = documentFieldComparisonService.Compare(extracted, form);
+                engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -433,6 +452,18 @@ namespace StajYonetimSistemi.Controllers
             {
                 DeletePendingUpload(userId);
                 return Conflict(new { message = "Form bilgileri değişti. Belgeyi yeniden yükleyin.", fieldComparisons = comparisons });
+            }
+
+            if (engineerCountRule.BlocksApproval)
+            {
+                DeletePendingUpload(userId);
+                return Conflict(new
+                {
+                    message = engineerCountRule.Message,
+                    fieldComparisons = comparisons,
+                    engineerCountRule,
+                    pendingUploadRemoved = true
+                });
             }
 
             string? previousFilePath = document?.FilePath;
@@ -483,7 +514,10 @@ namespace StajYonetimSistemi.Controllers
 
             DeletePendingUpload(userId);
             DeleteStoredDocument(previousFilePath, finalPath);
-            return Ok(new { message = "Ek-16 onaylandı ve admin incelemesine gönderildi." });
+            string confirmationMessage = engineerCountRule.Status == DocumentRuleStatus.Warning
+                ? $"Ek-16 onaylandı ve admin incelemesine gönderildi. {engineerCountRule.Message}"
+                : "Ek-16 onaylandı ve admin incelemesine gönderildi.";
+            return Ok(new { message = confirmationMessage, engineerCountRule });
         }
 
         // Öğrenci onayını iptal ettiğinde geçici belgeyi silme

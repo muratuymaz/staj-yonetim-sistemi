@@ -117,8 +117,12 @@ namespace StajYonetimSistemi.Controllers
             List<FieldComparisonResult>? documentComparisons = readResult == null || !hasReviewableDocument
                 ? null
                 : comparisonService.Compare(readResult, profile);
+            DocumentRuleResult? engineerCountRule = readResult == null || !hasReviewableDocument
+                ? null
+                : comparisonService.ValidateEngineerCount(readResult);
             bool canComplete = document?.Status == DocumentStatus.Approved &&
-                AllFieldsMatch(referenceComparisons) && AllFieldsMatch(documentComparisons);
+                AllFieldsMatch(referenceComparisons) && AllFieldsMatch(documentComparisons) &&
+                engineerCountRule is { BlocksApproval: false };
 
             string statusText = GetDocumentStatus(document).Text;
             return Json(new
@@ -132,6 +136,7 @@ namespace StajYonetimSistemi.Controllers
                 profileStatusText = GetProfileStatusText(document, reference != null),
                 referenceComparisons,
                 documentComparisons,
+                engineerCountRule,
                 canApproveProfile = profileIsReviewing && referenceMatches,
                 canRequestCorrection = profileIsReviewing && reference != null && !referenceMatches,
                 canComplete
@@ -364,6 +369,7 @@ namespace StajYonetimSistemi.Controllers
                 .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
 
             if (student == null || reference == null || readResult == null ||
+                comparisonService.ValidateEngineerCount(readResult).BlocksApproval ||
                 !AllFieldsMatch(comparisonService.CompareStudentWithReference(student, reference)) ||
                 !AllFieldsMatch(comparisonService.Compare(readResult, CreateSavedForm(student, document))))
                 return BadRequest("Belge, öğrenci formu ve CSV referansı eşleşmeden tamamlanamaz.");

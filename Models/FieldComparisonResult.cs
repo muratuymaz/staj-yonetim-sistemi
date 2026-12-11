@@ -10,6 +10,24 @@ public static class FieldComparisonStatus
     public const string CalculationUnavailable = "calculationUnavailable";
 }
 
+// Belge kuralı sonuçlarında kullanılan durumları tanımlama
+public static class DocumentRuleStatus
+{
+    public const string Valid = "valid";
+    public const string Error = "error";
+    public const string Warning = "warning";
+    public const string Unreadable = "unreadable";
+}
+
+public sealed class DocumentRuleResult
+{
+    public string FieldName { get; init; } = "";
+    public Nullable<int> DocumentValue { get; init; }
+    public string Status { get; init; } = DocumentRuleStatus.Unreadable;
+    public string Message { get; init; } = "";
+    public bool BlocksApproval { get; init; }
+}
+
 // Tek bir alanın karşılaştırma sonucunu tutma
 public sealed class FieldComparisonResult
 {

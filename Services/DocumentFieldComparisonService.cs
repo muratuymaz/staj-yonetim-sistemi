@@ -6,6 +6,57 @@ namespace StajYonetimSistemi.Services;
 
 public sealed class DocumentFieldComparisonService
 {
+    // Ek-16 mühendis sayısı kuralını profil karşılaştırmasından ayrı denetleme
+    public DocumentRuleResult ValidateEngineerCount(DocumentReadResult document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        int? count = document.EngineerCount;
+        if (!count.HasValue)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EngineerCount",
+                Status = DocumentRuleStatus.Unreadable,
+                Message = "Mühendis sayısı belgeden okunamadı; bilgi kontrol edilmeli.",
+                BlocksApproval = true
+            };
+        }
+
+        if (count.Value < 1)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EngineerCount",
+                DocumentValue = count.Value,
+                Status = DocumentRuleStatus.Error,
+                Message = "Mühendis sayısı en az 1 olmalıdır.",
+                BlocksApproval = true
+            };
+        }
+
+        if (count.Value < 5)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EngineerCount",
+                DocumentValue = count.Value,
+                Status = DocumentRuleStatus.Warning,
+                Message = "Mühendis sayısı 5'in altında. Mezun olunan mühendislik bölümü sorulup doğrulanmalı.",
+                BlocksApproval = false
+            };
+        }
+
+        return new DocumentRuleResult
+        {
+            FieldName = "EngineerCount",
+            DocumentValue = count.Value,
+            Status = DocumentRuleStatus.Valid,
+            Message = "Mühendis sayısı kuralı uygun.",
+            BlocksApproval = false
+        };
+    }
+
     // Belgeden okunan bilgileri öğrenci formuyla karşılaştırma
     public List<FieldComparisonResult> Compare(
         DocumentReadResult document,

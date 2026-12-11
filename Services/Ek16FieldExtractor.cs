@@ -41,7 +41,9 @@ public sealed class Ek16FieldExtractor
             AcademicYear = ReadValue(normalizedText, "ÖĞRETİM YILI"),
             BirthDate = ReadDate(normalizedText, "DOĞUM TARİHİ"),
             InternshipStartDate = ReadDate(normalizedText, "STAJ BAŞLAMA TARİHİ"),
-            InternshipEndDate = ReadDate(normalizedText, "STAJ BİTİŞ TARİHİ")
+            InternshipEndDate = ReadDate(normalizedText, "STAJ BİTİŞ TARİHİ"),
+            EngineerCount = ReadInteger(normalizedText, "MÜHENDİS SAYISI"),
+            FaxNumber = ReadOptionalValue(normalizedText, "FAX NO")
         };
 
         ReadIdentityAndNationality(normalizedText, result);
@@ -130,6 +132,26 @@ public sealed class Ek16FieldExtractor
         }
 
         return null;
+    }
+
+    // Etiketin ardından gelen mühendis sayısını okuma
+    private static int? ReadInteger(string text, params string[] labels)
+    {
+        string value = ReadValue(text, labels);
+        Match match = Regex.Match(value, @"^\s*(\d+)\b");
+
+        return match.Success &&
+               int.TryParse(match.Groups[1].Value, NumberStyles.Integer,
+                   CultureInfo.InvariantCulture, out int result)
+            ? result
+            : null;
+    }
+
+    // Boş bırakılabilen alanı okuma
+    private static string? ReadOptionalValue(string text, params string[] labels)
+    {
+        string value = ReadValue(text, labels);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     // Belge metnindeki başlık ve boşluk farklılıklarını düzenleme

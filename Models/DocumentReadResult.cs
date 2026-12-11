@@ -22,6 +22,9 @@ public class DocumentReadResult
     private Nullable<DateTime> internshipStartDate;
     private Nullable<DateTime> internshipEndDate;
     private Nullable<int> internshipDayCount;
+    private Nullable<int> engineerCount;
+    private string? faxNumber;
+    private Nullable<DateTime> documentDeliveryDate;
 
     // Kayıt kimliğini tutma
     public int Id
@@ -272,6 +275,48 @@ public class DocumentReadResult
         set
         {
             internshipDayCount = value;
+        }
+    }
+
+    // Ek-16 üzerindeki mühendis sayısını tutma
+    public Nullable<int> EngineerCount
+    {
+        get
+        {
+            return engineerCount;
+        }
+
+        set
+        {
+            engineerCount = value;
+        }
+    }
+
+    // Ek-16 üzerindeki faks numarasını tutma; boş bırakılabilir
+    public string? FaxNumber
+    {
+        get
+        {
+            return faxNumber;
+        }
+
+        set
+        {
+            faxNumber = value;
+        }
+    }
+
+    // Ek-16 üzerinde yazan teslim tarihini tutma
+    public Nullable<DateTime> DocumentDeliveryDate
+    {
+        get
+        {
+            return documentDeliveryDate;
+        }
+
+        set
+        {
+            documentDeliveryDate = value;
         }
     }
 }

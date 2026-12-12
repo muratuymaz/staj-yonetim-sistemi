@@ -1,3 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using StajYonetimSistemi.Data;
+using StajYonetimSistemi.Models;
+
 namespace StajYonetimSistemi.Services;
 
 public class StudentDocumentFileService
@@ -5,12 +9,55 @@ public class StudentDocumentFileService
     private readonly IWebHostEnvironment environment;
     private readonly IHttpContextAccessor context;
     private readonly ILogger<StudentDocumentFileService> logger;
+    private readonly StajDbContext database;
 
-    public StudentDocumentFileService(IWebHostEnvironment environment, IHttpContextAccessor context, ILogger<StudentDocumentFileService> logger)
+    public StudentDocumentFileService(IWebHostEnvironment environment, IHttpContextAccessor context,
+        ILogger<StudentDocumentFileService> logger, StajDbContext database)
     {
         this.environment = environment;
         this.context = context;
         this.logger = logger;
+        this.database = database;
+    }
+
+    // Onaylanan belgeyi ve okuma sonucunu birlikte kaydetme
+    public async Task SaveApprovedDocumentAsync(Document document, string pendingPath,
+        StudentProfileForm form, DocumentReadResult result, DateTime submittedAtUtc,
+        string? originalFileName, CancellationToken cancellationToken)
+    {
+        string? previousPath = document.FilePath;
+        string fileName = $"{Guid.NewGuid():N}{Path.GetExtension(pendingPath)}";
+        string directory = Path.Combine(environment.ContentRootPath, "Uploads", "Documents");
+        string finalPath = Path.Combine(directory, fileName);
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.Copy(pendingPath, finalPath);
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+            document.OriginalFileName = Path.GetFileName(originalFileName ?? fileName);
+            document.FilePath = $"Uploads/Documents/{fileName}";
+            document.UploadedAt = submittedAtUtc;
+            document.Status = DocumentStatus.Approved;
+            document.InternshipStartDate = form.InternshipStartDate;
+            document.InternshipEndDate = form.InternshipEndDate;
+            document.WeeklyWorkDays = string.Join(",", form.InternshipDays);
+            result.DocumentId = document.Id;
+
+            DocumentReadResult? previous = await database.DocumentReadResults
+                .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
+            if (previous != null) database.DocumentReadResults.Remove(previous);
+            database.DocumentReadResults.Add(result);
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            TryDeleteUploadFile(finalPath);
+            throw;
+        }
+
+        DeleteStoredDocument(previousPath, finalPath);
     }
 
     public string GetPendingDirectory()

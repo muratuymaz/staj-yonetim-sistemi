@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text.Json;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Filters;
 using StajYonetimSistemi.Models;
@@ -72,7 +74,21 @@ namespace StajYonetimSistemi.Controllers
             StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, savedForm);
 
             // Öğrencinin kaydettiği mühendis bilgilerini forma aktarma
-            StudentProfileService.LoadWorkplaceInformation(profile, savedForm);
+            if (!string.IsNullOrWhiteSpace(savedForm?.EngineerGraduationDepartment))
+            {
+                try
+                {
+                    EngineerInformation? information = JsonSerializer.Deserialize<EngineerInformation>(
+                        savedForm.EngineerGraduationDepartment);
+                    profile.EngineerCount = information?.Count;
+                    profile.EngineerDepartments = information?.Departments ?? new();
+                    profile.Workplace = information?.Workplace;
+                }
+                catch (JsonException)
+                {
+                    profile.EngineerDepartments = new List<string> { savedForm.EngineerGraduationDepartment };
+                }
+            }
 
             string? documentDeadline = StudentProfileService.GetDocumentDeadline(profile.InternshipStartDate)
                 ?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
@@ -87,12 +103,62 @@ namespace StajYonetimSistemi.Controllers
             [FromForm] StudentProfileForm form,
             CancellationToken cancellationToken)
         {
-            string? formError = StudentProfileValidator.Validate(form, ModelState.IsValid);
-            if (formError != null)
-                return ErrorResponse(400, formError);
-
+            // Google Form bağlantısının adres biçimini kontrol etme
             string googleFormUrl = (form.GoogleFormUrl ?? "").Trim();
-            string[] allowedDays = StudentProfileValidator.AllowedDays;
+            if (googleFormUrl != "")
+            {
+                bool isValidUrl = Uri.TryCreate(googleFormUrl, UriKind.Absolute, out Uri? formUri);
+                if (isValidUrl == false || formUri == null || formUri.Scheme != Uri.UriSchemeHttps ||
+                    !((formUri.Host == "docs.google.com" && formUri.AbsolutePath.StartsWith("/forms/")) ||
+                      (formUri.Host == "forms.gle" && formUri.AbsolutePath.Length > 1)))
+                {
+                    return ErrorResponse(400, "Geçerli bir Google Form bağlantısı girin.");
+                }
+            }
+
+            if (!ModelState.IsValid || form.BirthDate == DateTime.MinValue ||
+                form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
+                return ErrorResponse(400, "Öğrenci bilgilerini kontrol edin.");
+
+            form.FullName = form.FullName.Trim();
+            form.StudentNumber = form.StudentNumber.Trim();
+            form.IdentityNumber = form.IdentityNumber.Trim();
+            form.Nationality = form.Nationality.Trim();
+            form.Address = form.Address.Trim();
+            form.Department = form.Department.Trim();
+            form.AcademicYear = form.AcademicYear.Trim();
+            form.Email = form.Email.Trim();
+            form.PhoneNumber = form.PhoneNumber.Trim();
+
+            if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
+                return ErrorResponse(400, "Kimlik numarasını uyruk seçimine göre kontrol edin.");
+
+            if (new EmailAddressAttribute().IsValid(form.Email) == false ||
+                form.PreviousInternshipDays < 0 ||
+                new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,
+                    form.Address, form.Department, form.AcademicYear, form.Email, form.PhoneNumber }
+                    .Any(string.IsNullOrWhiteSpace))
+                return ErrorResponse(400, "Zorunlu alanları ve e-posta adresini kontrol edin.");
+
+            if (form.InternshipStartDate == DateTime.MinValue ||
+                form.InternshipEndDate == DateTime.MinValue ||
+                form.InternshipEndDate < form.InternshipStartDate)
+                return ErrorResponse(400, "Staj başlangıç ve bitiş tarihlerini kontrol edin.");
+
+            if (!AcademicYearValidator.IsValid(
+                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
+                return ErrorResponse(400, "Öğretim yılı ve staj tarihlerini kontrol edin.");
+
+            string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+            if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
+                form.InternshipDays.Any(day => !allowedDays.Contains(day)))
+                return ErrorResponse(400, "En az bir geçerli staj günü seçin.");
+
+            // Girilen mühendis sayısına göre bölüm bilgilerini kontrol etme
+            if (form.EngineerCount.HasValue && (form.EngineerCount < 1 ||
+                (form.EngineerCount < 5 && (form.EngineerDepartments.Count != form.EngineerCount ||
+                    form.EngineerDepartments.Any(string.IsNullOrWhiteSpace)))))
+                return ErrorResponse(400, "Mühendis sayısını ve mezuniyet bölümlerini kontrol edin.");
 
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             Student? student = await database.Students.FindAsync(
@@ -145,7 +211,14 @@ namespace StajYonetimSistemi.Controllers
             savedForm.InternshipEndDate = form.InternshipEndDate;
             savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
             savedForm.GoogleFormUrl = googleFormUrl;
-            savedForm.EngineerGraduationDepartment = StudentProfileService.PrepareWorkplaceInformation(form);
+            savedForm.EngineerGraduationDepartment = JsonSerializer.Serialize(new EngineerInformation
+                {
+                    Count = form.EngineerCount,
+                    Departments = form.EngineerCount.HasValue && form.EngineerCount < 5
+                        ? form.EngineerDepartments.Select(department => department.Trim()).ToList()
+                        : new List<string>(),
+                    Workplace = form.Workplace
+                });
             savedForm.Status = DocumentStatus.ProfileReviewing;
 
             await database.SaveChangesAsync(cancellationToken);
@@ -426,7 +499,6 @@ namespace StajYonetimSistemi.Controllers
                 });
             }
 
-            string? previousFilePath = document?.FilePath;
             if (document == null)
             {
                 document = new Document { StudentId = userId };
@@ -434,46 +506,18 @@ namespace StajYonetimSistemi.Controllers
                 await database.SaveChangesAsync(cancellationToken);
             }
 
-            string fileName = $"{Guid.NewGuid():N}{Path.GetExtension(pendingPath)}";
-            string directory = Path.Combine(environment.ContentRootPath, "Uploads", "Documents");
-            string finalPath = Path.Combine(directory, fileName);
             try
             {
-                Directory.CreateDirectory(directory);
-                System.IO.File.Copy(pendingPath, finalPath);
-                await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
-                    await database.Database.BeginTransactionAsync(cancellationToken);
-                document.OriginalFileName = Path.GetFileName(
-                    HttpContext.Session.GetString("PendingDocumentFileName") ?? fileName);
-                document.FilePath = $"Uploads/Documents/{fileName}";
-                document.UploadedAt = submittedAtUtc;
-                document.Status = DocumentStatus.Approved;
-                document.InternshipStartDate = form.InternshipStartDate;
-                document.InternshipEndDate = form.InternshipEndDate;
-                document.WeeklyWorkDays = string.Join(",", form.InternshipDays);
-                extracted.DocumentId = document.Id;
-
-                DocumentReadResult? previousResult = await database.DocumentReadResults
-                    .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
-                if (previousResult != null) database.DocumentReadResults.Remove(previousResult);
-                database.DocumentReadResults.Add(extracted);
-                await database.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await documentFiles.SaveApprovedDocumentAsync(document, pendingPath, form, extracted,
+                    submittedAtUtc, HttpContext.Session.GetString("PendingDocumentFileName"), cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                documentFiles.TryDeleteUploadFile(finalPath);
                 logger.LogError(exception, "Öğrenci onayından sonra Ek-16 kaydedilemedi.");
                 return ErrorResponse(500, "Belge kaydedilemedi. Geçici dosya korunmuştur; tekrar deneyin.");
             }
-            catch (OperationCanceledException)
-            {
-                documentFiles.TryDeleteUploadFile(finalPath);
-                throw;
-            }
 
             documentFiles.DeletePendingUpload(userId);
-            documentFiles.DeleteStoredDocument(previousFilePath, finalPath);
             string confirmationMessage = engineerCountRule.Status == DocumentRuleStatus.Warning
                 ? $"Ek-16 onaylandı ve admin incelemesine gönderildi. {engineerCountRule.Message}"
                 : "Ek-16 onaylandı ve admin incelemesine gönderildi.";

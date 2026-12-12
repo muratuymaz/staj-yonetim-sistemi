@@ -43,7 +43,7 @@ public sealed class Ek16FieldExtractor
             InternshipStartDate = ReadDate(normalizedText, "STAJ BAŞLAMA TARİHİ"),
             InternshipEndDate = ReadDate(normalizedText, "STAJ BİTİŞ TARİHİ"),
             EngineerCount = ReadInteger(normalizedText, "MÜHENDİS SAYISI"),
-            FaxNumber = ReadOptionalValue(normalizedText, "FAX NO")
+            EmployerFaxNumber = ReadOptionalValue(normalizedText, "FAX NO")
         };
 
         ReadIdentityAndNationality(normalizedText, result);

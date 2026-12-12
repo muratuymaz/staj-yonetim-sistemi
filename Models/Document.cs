@@ -116,6 +116,9 @@ public class Document
         }
     }
 
+    // Mühendis sayısı beşten azsa öğrencinin bildirdiği bölümü tutma
+    public string? EngineerGraduationDepartment { get; set; }
+
     // Formdan girilen staj bilgilerini tutma
     private Nullable<DateTime> internshipStartDate;
     private Nullable<DateTime> internshipEndDate;

@@ -23,7 +23,6 @@ public class DocumentReadResult
     private Nullable<DateTime> internshipEndDate;
     private Nullable<int> internshipDayCount;
     private Nullable<int> engineerCount;
-    private string? faxNumber;
 
     // Kayıt kimliğini tutma
     public int Id
@@ -291,18 +290,21 @@ public class DocumentReadResult
         }
     }
 
-    // Ek-16 üzerindeki faks numarasını tutma; boş bırakılabilir
-    public string? FaxNumber
-    {
-        get
-        {
-            return faxNumber;
-        }
+    // Ek-16'nın işveren bölümünden okunan bilgileri tutma
+    public string? WorkplaceName { get; set; }
+    public string? EmployerOrAuthorizedPerson { get; set; }
+    public string? EmployerPhoneNumber { get; set; }
+    public string? EmployerFaxNumber { get; set; }
+    public string? EmployerEmail { get; set; }
+    public string? EmployerWebsite { get; set; }
+    public int? EmployeeCount { get; set; }
+    public string? WeekendWork { get; set; }
+    public string? ReceivesPay { get; set; }
 
-        set
-        {
-            faxNumber = value;
-        }
-    }
+    // Henüz kontrol edilmeyen alanları null bırakma
+    public bool? StudentApprovalAreaFilled { get; set; }
+    public bool? AdvisorApprovalAreaFilled { get; set; }
+    public bool? EmployerSignaturePresent { get; set; }
+    public bool? EmployerStampPresent { get; set; }
 
 }

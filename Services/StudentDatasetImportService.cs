@@ -305,6 +305,9 @@ public class StudentDatasetImportService
             .Any(string.IsNullOrWhiteSpace))
             rowErrors.Add("zorunlu alanlardan biri bos");
 
+        if (!IdentityNumberValidator.IsValid(identityNumber, nationality))
+            rowErrors.Add("kimlik numarasi uyruk secimine uygun degil");
+
         bool validBirthDate = DateTime.TryParse(
             birthDateText, CultureInfo.GetCultureInfo("tr-TR"),
             DateTimeStyles.AllowWhiteSpaces, out DateTime birthDate) ||

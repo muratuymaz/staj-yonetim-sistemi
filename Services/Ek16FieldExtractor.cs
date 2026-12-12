@@ -59,11 +59,6 @@ public sealed class Ek16FieldExtractor
         string value = ReadValue(text, "T.C. KİMLİK NO / UYRUĞU", "T.C. KİMLİK NO/UYRUĞU");
         Match identity = Regex.Match(value, @"(?<!\d)\d{11}(?!\d)");
 
-        if (identity.Success)
-        {
-            result.IdentityNumber = identity.Value;
-        }
-
         if (value.Contains("yabancı", StringComparison.OrdinalIgnoreCase) ||
             identity.Success && identity.Value.StartsWith("99"))
         {
@@ -72,6 +67,12 @@ public sealed class Ek16FieldExtractor
         else if (value.Contains("T.C.", StringComparison.OrdinalIgnoreCase) || identity.Success)
         {
             result.Nationality = "TC";
+        }
+
+        if (identity.Success &&
+            IdentityNumberValidator.IsValid(identity.Value, result.Nationality))
+        {
+            result.IdentityNumber = identity.Value;
         }
     }
 

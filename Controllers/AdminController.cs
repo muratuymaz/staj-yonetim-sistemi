@@ -214,6 +214,9 @@ namespace StajYonetimSistemi.Controllers
             form.Email = form.Email.Trim();
             form.PhoneNumber = form.PhoneNumber.Trim();
 
+            if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
+                return BadRequest("Kimlik numarasını uyruk seçimine göre kontrol edin.");
+
             if (new EmailAddressAttribute().IsValid(form.Email) == false ||
                 new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,
                     form.Address, form.Department, form.AcademicYear, form.Email, form.PhoneNumber }

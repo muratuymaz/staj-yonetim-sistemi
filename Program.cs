@@ -32,6 +32,8 @@ builder.Services.AddControllersWithViews();
 // Şifre işlemlerini kullanıma hazırlama
 builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<DocumentFileValidator>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<StudentDocumentFileService>();
 // Belge okuyucularını ortak okuma servisine istek kapsamında sağlar.
 builder.Services.AddScoped<PdfDocumentReader>();
 builder.Services.AddScoped<WordDocumentReader>();

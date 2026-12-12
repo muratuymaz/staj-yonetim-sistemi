@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using System.Text.Json;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Filters;
 using StajYonetimSistemi.Models;
@@ -20,12 +18,10 @@ namespace StajYonetimSistemi.Controllers
         private readonly Ek16FieldExtractor ek16FieldExtractor;
         private readonly DocumentFieldComparisonService documentFieldComparisonService;
         private readonly ILogger<StudentController> logger;
+        private readonly StudentDocumentFileService documentFiles;
 
         //Yüklenmesine izin verilen en büyük dosya boyutu
         private const long MaxFileSize = 10 * 1024 * 1024;
-        private const int DocumentSubmissionLeadDays = 30;
-        private static readonly TimeZoneInfo TurkeyTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
-            OperatingSystem.IsWindows() ? "Turkey Standard Time" : "Europe/Istanbul");
 
         // Controller'ın veritabanı, dosya ve belge işlemlerindeki gerekli servisler
         public StudentController(
@@ -35,7 +31,8 @@ namespace StajYonetimSistemi.Controllers
             DocumentReaderService documentReaderService,
             Ek16FieldExtractor ek16FieldExtractor,
             DocumentFieldComparisonService documentFieldComparisonService,
-            ILogger<StudentController> logger)
+            ILogger<StudentController> logger,
+            StudentDocumentFileService documentFiles)
         {
             // Enjekte edilen bağımlılıkları controller içinde kullanmak için saklama
             this.database = database;
@@ -45,6 +42,7 @@ namespace StajYonetimSistemi.Controllers
             this.ek16FieldExtractor = ek16FieldExtractor;
             this.documentFieldComparisonService = documentFieldComparisonService;
             this.logger = logger;
+            this.documentFiles = documentFiles;
         }
 
         public IActionResult Index()
@@ -61,62 +59,25 @@ namespace StajYonetimSistemi.Controllers
 
             if (student == null)
             {
-                return NotFound("Öğrenci bilgileri henüz kaydedilmedi.");
+                return ErrorResponse(404, "Öğrenci bilgileri henüz kaydedilmedi.");
             }
 
             // Hesap şifresi ve rolü yerine yalnızca profil bilgilerini gönderme
-            StudentProfileForm profile = new StudentProfileForm();
-            profile.Email = student.Email;
-            profile.StudentNumber = student.StudentNumber;
-            profile.FullName = string.IsNullOrWhiteSpace(student.FullName)
-                ? student.UserName
-                : student.FullName;
-            profile.IdentityNumber = student.IdentityNumber;
-            profile.Nationality = student.Nationality;
-            profile.BirthDate = student.BirthDate;
-            profile.Address = student.Address;
-            profile.PhoneNumber = student.PhoneNumber;
-            profile.FaxNumber = student.FaxNumber;
-            profile.Department = student.Department;
-            profile.AcademicYear = student.AcademicYear;
-            profile.PreviousInternshipDays = student.PreviousInternshipDays;
-            profile.HealthAidStatus = student.HealthAidStatus;
-
             Document? savedForm = database.Documents
                 .Where(document => document.StudentId == userId)
                 .OrderByDescending(document => document.UploadedAt)
                 .ThenByDescending(document => document.Id)
                 .FirstOrDefault();
 
-            profile.GoogleFormUrl = savedForm?.GoogleFormUrl ?? "";
+            StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, savedForm);
 
             // Öğrencinin kaydettiği mühendis bilgilerini forma aktarma
-            if (!string.IsNullOrWhiteSpace(savedForm?.EngineerGraduationDepartment))
-            {
-                try
-                {
-                    EngineerInformation? information = JsonSerializer.Deserialize<EngineerInformation>(
-                        savedForm.EngineerGraduationDepartment);
-                    profile.EngineerCount = information?.Count;
-                    profile.EngineerDepartments = information?.Departments ?? new();
-                    profile.Workplace = information?.Workplace;
-                }
-                catch (JsonException)
-                {
-                    profile.EngineerDepartments = new List<string> { savedForm.EngineerGraduationDepartment };
-                }
-            }
+            StudentProfileService.LoadWorkplaceInformation(profile, savedForm);
 
-            profile.InternshipStartDate = savedForm?.InternshipStartDate ?? DateTime.MinValue;
-            profile.InternshipEndDate = savedForm?.InternshipEndDate ?? DateTime.MinValue;
-            profile.InternshipDays = (savedForm?.WeeklyWorkDays ?? "")
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .ToList();
-
-            string? documentDeadline = GetDocumentDeadline(profile.InternshipStartDate)
+            string? documentDeadline = StudentProfileService.GetDocumentDeadline(profile.InternshipStartDate)
                 ?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
-            return Json(new { profile, profileStatus = GetProfileStatus(savedForm), documentDeadline });
+            return Json(new { profile, profileStatus = StudentProfileService.GetProfileStatus(savedForm), documentDeadline });
         }
 
         // Öğrenci bilgi formunu belgeden ayrı kaydetme
@@ -126,74 +87,24 @@ namespace StajYonetimSistemi.Controllers
             [FromForm] StudentProfileForm form,
             CancellationToken cancellationToken)
         {
-            // Google Form bağlantısının adres biçimini kontrol etme
+            string? formError = StudentProfileValidator.Validate(form, ModelState.IsValid);
+            if (formError != null)
+                return ErrorResponse(400, formError);
+
             string googleFormUrl = (form.GoogleFormUrl ?? "").Trim();
-            if (googleFormUrl != "")
-            {
-                bool isValidUrl = Uri.TryCreate(googleFormUrl, UriKind.Absolute, out Uri? formUri);
-                if (isValidUrl == false || formUri == null || formUri.Scheme != Uri.UriSchemeHttps ||
-                    !((formUri.Host == "docs.google.com" && formUri.AbsolutePath.StartsWith("/forms/")) ||
-                      (formUri.Host == "forms.gle" && formUri.AbsolutePath.Length > 1)))
-                {
-                    return BadRequest("Geçerli bir Google Form bağlantısı girin.");
-                }
-            }
-
-            if (!ModelState.IsValid || form.BirthDate == DateTime.MinValue ||
-                form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
-                return BadRequest("Öğrenci bilgilerini kontrol edin.");
-
-            form.FullName = form.FullName.Trim();
-            form.StudentNumber = form.StudentNumber.Trim();
-            form.IdentityNumber = form.IdentityNumber.Trim();
-            form.Nationality = form.Nationality.Trim();
-            form.Address = form.Address.Trim();
-            form.Department = form.Department.Trim();
-            form.AcademicYear = form.AcademicYear.Trim();
-            form.Email = form.Email.Trim();
-            form.PhoneNumber = form.PhoneNumber.Trim();
-
-            if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
-                return BadRequest("Kimlik numarasını uyruk seçimine göre kontrol edin.");
-
-            if (new EmailAddressAttribute().IsValid(form.Email) == false ||
-                form.PreviousInternshipDays < 0 ||
-                new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,
-                    form.Address, form.Department, form.AcademicYear, form.Email, form.PhoneNumber }
-                    .Any(string.IsNullOrWhiteSpace))
-                return BadRequest("Zorunlu alanları ve e-posta adresini kontrol edin.");
-
-            if (form.InternshipStartDate == DateTime.MinValue ||
-                form.InternshipEndDate == DateTime.MinValue ||
-                form.InternshipEndDate < form.InternshipStartDate)
-                return BadRequest("Staj başlangıç ve bitiş tarihlerini kontrol edin.");
-
-            if (!AcademicYearValidator.IsValid(
-                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
-                return BadRequest("Öğretim yılı ve staj tarihlerini kontrol edin.");
-
-            string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
-            if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
-                form.InternshipDays.Any(day => !allowedDays.Contains(day)))
-                return BadRequest("En az bir geçerli staj günü seçin.");
-
-            // Girilen mühendis sayısına göre bölüm bilgilerini kontrol etme
-            if (form.EngineerCount.HasValue && (form.EngineerCount < 1 ||
-                (form.EngineerCount < 5 && (form.EngineerDepartments.Count != form.EngineerCount ||
-                    form.EngineerDepartments.Any(string.IsNullOrWhiteSpace)))))
-                return BadRequest("Mühendis sayısını ve mezuniyet bölümlerini kontrol edin.");
+            string[] allowedDays = StudentProfileValidator.AllowedDays;
 
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             Student? student = await database.Students.FindAsync(
                 new object[] { userId }, cancellationToken);
             if (student == null)
-                return NotFound("Öğrenci hesabı bulunamadı.");
+                return ErrorResponse(404, "Öğrenci hesabı bulunamadı.");
 
             bool hasCompletedDocument = await database.Documents.AnyAsync(item =>
                 item.StudentId == userId && item.Status == DocumentStatus.Completed,
                 cancellationToken);
             if (hasCompletedDocument)
-                return Conflict("Tamamlanan başvurunun bilgileri öğrenci tarafından değiştirilemez.");
+                return ErrorResponse(409, "Tamamlanan başvurunun bilgileri öğrenci tarafından değiştirilemez.");
 
             bool duplicateStudent = await database.Students.AnyAsync(item =>
                 item.Id != userId &&
@@ -202,7 +113,7 @@ namespace StajYonetimSistemi.Controllers
             bool duplicateEmail = await database.Users.AnyAsync(item =>
                 item.Id != userId && item.Email == form.Email, cancellationToken);
             if (duplicateStudent || duplicateEmail)
-                return Conflict("Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
+                return ErrorResponse(409, "Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
 
             student.FullName = form.FullName;
             student.StudentNumber = form.StudentNumber;
@@ -234,18 +145,11 @@ namespace StajYonetimSistemi.Controllers
             savedForm.InternshipEndDate = form.InternshipEndDate;
             savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
             savedForm.GoogleFormUrl = googleFormUrl;
-            savedForm.EngineerGraduationDepartment = JsonSerializer.Serialize(new EngineerInformation
-                {
-                    Count = form.EngineerCount,
-                    Departments = form.EngineerCount.HasValue && form.EngineerCount < 5
-                        ? form.EngineerDepartments.Select(department => department.Trim()).ToList()
-                        : new List<string>(),
-                    Workplace = form.Workplace
-                });
+            savedForm.EngineerGraduationDepartment = StudentProfileService.PrepareWorkplaceInformation(form);
             savedForm.Status = DocumentStatus.ProfileReviewing;
 
             await database.SaveChangesAsync(cancellationToken);
-            DeletePendingUpload(userId);
+            documentFiles.DeletePendingUpload(userId);
             return Ok(new { message = "Bilgi formu kaydedildi ve admin incelemesine gönderildi." });
         }
 
@@ -297,7 +201,7 @@ namespace StajYonetimSistemi.Controllers
             List<FieldComparisonResult>? comparisons = null;
             if (readResult != null)
             {
-                StudentProfileForm savedForm = CreateSavedForm(student, document);
+                StudentProfileForm savedForm = StudentProfileService.CreateSavedForm(student, document);
                 comparisons = documentFieldComparisonService.Compare(readResult, savedForm);
             }
 
@@ -331,43 +235,43 @@ namespace StajYonetimSistemi.Controllers
         {
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             Student? student = await database.Students.FindAsync(new object[] { userId }, cancellationToken);
-            if (student == null) return NotFound("Öğrenci hesabı bulunamadı.");
+            if (student == null) return ErrorResponse(404, "Öğrenci hesabı bulunamadı.");
 
             Document? document = await LatestStudentDocument(userId, cancellationToken);
             if (await IsCompleted(userId, cancellationToken))
-                return Conflict("Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
-            if (CanUploadDocument(document) == false)
-                return Conflict("Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
+                return ErrorResponse(409, "Tamamlanan Ek-16 belgesi öğrenci tarafından değiştirilemez.");
+            if (StudentProfileService.CanUploadDocument(document) == false)
+                return ErrorResponse(409, "Bilgi formu admin tarafından onaylanmadan Ek-16 yüklenemez.");
             if (file == null || file.Length == 0)
-                return BadRequest("Lütfen Ek-16 dosyası seçin.");
+                return ErrorResponse(400, "Lütfen Ek-16 dosyası seçin.");
             if (file.Length > MaxFileSize)
-                return BadRequest("Dosya boyutu en fazla 10 MB olabilir.");
+                return ErrorResponse(400, "Dosya boyutu en fazla 10 MB olabilir.");
 
-            StudentProfileForm form = CreateSavedForm(student, document);
+            StudentProfileForm form = StudentProfileService.CreateSavedForm(student, document);
             if (form.HealthAidStatus is < 1 or > 6 ||
                 form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
-                return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
+                return ErrorResponse(409, "Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
             if (!AcademicYearValidator.IsValid(
                 form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
-                return Conflict("Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.");
+                return ErrorResponse(409, "Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.");
 
-            string? deadlineError = GetDocumentDeadlineError(form.InternshipStartDate, DateTime.UtcNow);
+            string? deadlineError = StudentProfileService.GetDocumentDeadlineError(form.InternshipStartDate, DateTime.UtcNow);
             if (deadlineError != null)
-                return Conflict(deadlineError);
+                return ErrorResponse(409, deadlineError);
 
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
-            if (validationError != null) return BadRequest(validationError);
+            if (validationError != null) return ErrorResponse(400, validationError);
             string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
-                return BadRequest("Yalnızca DOCX, PDF, JPG, JPEG ve PNG dosyaları yükleyebilirsiniz.");
+                return ErrorResponse(400, "Yalnızca DOCX, PDF, JPG, JPEG ve PNG dosyaları yükleyebilirsiniz.");
 
-            DeletePendingUpload(userId);
+            documentFiles.DeletePendingUpload(userId);
             string token = Guid.NewGuid().ToString("N");
-            string pendingPath = Path.Combine(GetPendingDirectory(), $"{userId}_{token}{extension}");
+            string pendingPath = Path.Combine(documentFiles.GetPendingDirectory(), $"{userId}_{token}{extension}");
             try
             {
-                Directory.CreateDirectory(GetPendingDirectory());
+                Directory.CreateDirectory(documentFiles.GetPendingDirectory());
                 await using (FileStream output = new(
                     pendingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
@@ -386,7 +290,7 @@ namespace StajYonetimSistemi.Controllers
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
                 if (!matches)
                 {
-                    TryDeleteUploadFile(pendingPath);
+                    documentFiles.TryDeleteUploadFile(pendingPath);
                     return Ok(new
                     {
                         message = "Belgedeki bilgiler form ile eşleşmedi. Ek-16'yı düzeltip yeniden yükleyin.",
@@ -398,7 +302,7 @@ namespace StajYonetimSistemi.Controllers
 
                 if (engineerCountRule.BlocksApproval)
                 {
-                    TryDeleteUploadFile(pendingPath);
+                    documentFiles.TryDeleteUploadFile(pendingPath);
                     return Ok(new
                     {
                         message = engineerCountRule.Message,
@@ -423,14 +327,14 @@ namespace StajYonetimSistemi.Controllers
             }
             catch (OperationCanceledException)
             {
-                TryDeleteUploadFile(pendingPath);
+                documentFiles.TryDeleteUploadFile(pendingPath);
                 throw;
             }
             catch (Exception exception)
             {
-                TryDeleteUploadFile(pendingPath);
+                documentFiles.TryDeleteUploadFile(pendingPath);
                 logger.LogWarning(exception, "Ek-16 geçici alana yazılamadı veya okunamadı.");
-                return BadRequest(exception is InvalidDataException
+                return ErrorResponse(400, exception is InvalidDataException
                     ? exception.Message
                     : "Belge okunamadı. Dosyayı kontrol edip yeniden yükleyin.");
             }
@@ -442,33 +346,33 @@ namespace StajYonetimSistemi.Controllers
         public async Task<IActionResult> ConfirmDocumentUpload(CancellationToken cancellationToken)
         {
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
-            string? pendingPath = GetPendingUploadPath(userId);
+            string? pendingPath = documentFiles.GetPendingUploadPath(userId);
             if (pendingPath == null || System.IO.File.Exists(pendingPath) == false)
             {
-                DeletePendingUpload(userId);
-                return Conflict("Geçici belge bulunamadı veya süresi doldu. Belgeyi yeniden yükleyin.");
+                documentFiles.DeletePendingUpload(userId);
+                return ErrorResponse(409, "Geçici belge bulunamadı veya süresi doldu. Belgeyi yeniden yükleyin.");
             }
             if (System.IO.File.GetLastWriteTimeUtc(pendingPath) < DateTime.UtcNow.AddMinutes(-30))
             {
-                DeletePendingUpload(userId);
-                return Conflict("Geçici belgenin süresi doldu. Belgeyi yeniden yükleyin.");
+                documentFiles.DeletePendingUpload(userId);
+                return ErrorResponse(409, "Geçici belgenin süresi doldu. Belgeyi yeniden yükleyin.");
             }
 
             Student? student = await database.Students.FindAsync(new object[] { userId }, cancellationToken);
             Document? document = await LatestStudentDocument(userId, cancellationToken);
-            if (student == null) return NotFound("Öğrenci hesabı bulunamadı.");
-            if (CanUploadDocument(document) == false || await IsCompleted(userId, cancellationToken))
+            if (student == null) return ErrorResponse(404, "Öğrenci hesabı bulunamadı.");
+            if (StudentProfileService.CanUploadDocument(document) == false || await IsCompleted(userId, cancellationToken))
             {
-                DeletePendingUpload(userId);
-                return Conflict("Bilgi formu artık onaylı değil veya başvuru tamamlandı.");
+                documentFiles.DeletePendingUpload(userId);
+                return ErrorResponse(409, "Bilgi formu artık onaylı değil veya başvuru tamamlandı.");
             }
 
-            StudentProfileForm form = CreateSavedForm(student, document);
+            StudentProfileForm form = StudentProfileService.CreateSavedForm(student, document);
 
             if (!AcademicYearValidator.IsValid(
                 form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
             {
-                DeletePendingUpload(userId);
+                documentFiles.DeletePendingUpload(userId);
                 return Conflict(new
                 {
                     message = "Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.",
@@ -478,10 +382,10 @@ namespace StajYonetimSistemi.Controllers
 
             // Onay anını teslim zamanı olarak alıp son teslim gününü tekrar kontrol etme
             DateTime submittedAtUtc = DateTime.UtcNow;
-            string? deadlineError = GetDocumentDeadlineError(form.InternshipStartDate, submittedAtUtc);
+            string? deadlineError = StudentProfileService.GetDocumentDeadlineError(form.InternshipStartDate, submittedAtUtc);
             if (deadlineError != null)
             {
-                DeletePendingUpload(userId);
+                documentFiles.DeletePendingUpload(userId);
                 return Conflict(new { message = deadlineError, pendingUploadRemoved = true });
             }
 
@@ -500,19 +404,19 @@ namespace StajYonetimSistemi.Controllers
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                DeletePendingUpload(userId);
+                documentFiles.DeletePendingUpload(userId);
                 logger.LogWarning(exception, "Onaylanacak geçici Ek-16 tekrar okunamadı.");
-                return BadRequest("Belge tekrar okunamadı. Lütfen dosyayı yeniden yükleyin.");
+                return ErrorResponse(400, "Belge tekrar okunamadı. Lütfen dosyayı yeniden yükleyin.");
             }
             if (comparisons.Count == 0 || comparisons.Any(item => item.Status != FieldComparisonStatus.Match))
             {
-                DeletePendingUpload(userId);
+                documentFiles.DeletePendingUpload(userId);
                 return Conflict(new { message = "Form bilgileri değişti. Belgeyi yeniden yükleyin.", fieldComparisons = comparisons });
             }
 
             if (engineerCountRule.BlocksApproval)
             {
-                DeletePendingUpload(userId);
+                documentFiles.DeletePendingUpload(userId);
                 return Conflict(new
                 {
                     message = engineerCountRule.Message,
@@ -558,18 +462,18 @@ namespace StajYonetimSistemi.Controllers
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                TryDeleteUploadFile(finalPath);
+                documentFiles.TryDeleteUploadFile(finalPath);
                 logger.LogError(exception, "Öğrenci onayından sonra Ek-16 kaydedilemedi.");
-                return StatusCode(500, "Belge kaydedilemedi. Geçici dosya korunmuştur; tekrar deneyin.");
+                return ErrorResponse(500, "Belge kaydedilemedi. Geçici dosya korunmuştur; tekrar deneyin.");
             }
             catch (OperationCanceledException)
             {
-                TryDeleteUploadFile(finalPath);
+                documentFiles.TryDeleteUploadFile(finalPath);
                 throw;
             }
 
-            DeletePendingUpload(userId);
-            DeleteStoredDocument(previousFilePath, finalPath);
+            documentFiles.DeletePendingUpload(userId);
+            documentFiles.DeleteStoredDocument(previousFilePath, finalPath);
             string confirmationMessage = engineerCountRule.Status == DocumentRuleStatus.Warning
                 ? $"Ek-16 onaylandı ve admin incelemesine gönderildi. {engineerCountRule.Message}"
                 : "Ek-16 onaylandı ve admin incelemesine gönderildi.";
@@ -581,8 +485,14 @@ namespace StajYonetimSistemi.Controllers
         [ValidateAntiForgeryToken]
         public IActionResult CancelDocumentUpload()
         {
-            DeletePendingUpload(Convert.ToInt32(HttpContext.Session.GetInt32("UserId")));
+            documentFiles.DeletePendingUpload(Convert.ToInt32(HttpContext.Session.GetInt32("UserId")));
             return Ok(new { message = "Bekleyen belge silindi." });
+        }
+
+        // Hata mesajını durum koduyla birlikte gönderme
+        private ObjectResult ErrorResponse(int statusCode, string message)
+        {
+            return StatusCode(statusCode, new { message });
         }
 
         // Öğrenciye ait son belgeyi getirme
@@ -600,152 +510,6 @@ namespace StajYonetimSistemi.Controllers
                 item.StudentId == userId && item.Status == DocumentStatus.Completed, cancellationToken);
         }
 
-        // Staj başlangıcından son teslim tarihini hesaplama
-        private static DateTime? GetDocumentDeadline(DateTime internshipStartDate)
-        {
-            DateTime startDate = internshipStartDate.Date;
-            return startDate >= DateTime.MinValue.AddDays(DocumentSubmissionLeadDays)
-                ? startDate.AddDays(-DocumentSubmissionLeadDays)
-                : null;
-        }
 
-        // Yükleme ve onay işlemlerinde Türkiye saatine göre teslim gününü kontrol etme
-        private static string? GetDocumentDeadlineError(DateTime internshipStartDate, DateTime attemptedAtUtc)
-        {
-            DateTime? deadline = GetDocumentDeadline(internshipStartDate);
-            if (deadline == null)
-                return "Kaydedilmiş staj başlangıç tarihi geçersiz. Önce bilgi formunu güncelleyin.";
-
-            DateTime attemptedDay = TimeZoneInfo.ConvertTimeFromUtc(attemptedAtUtc, TurkeyTimeZone).Date;
-            if (attemptedDay <= deadline.Value)
-                return null;
-
-            string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-            return $"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. Son teslim tarihi: {deadlineText}.";
-        }
-
-        private static StudentProfileForm CreateSavedForm(Student student, Document? document)
-        {
-            return new StudentProfileForm
-            {
-                Email = student.Email,
-                StudentNumber = student.StudentNumber,
-                FullName = string.IsNullOrWhiteSpace(student.FullName) ? student.UserName : student.FullName,
-                IdentityNumber = student.IdentityNumber,
-                Nationality = student.Nationality,
-                BirthDate = student.BirthDate,
-                Address = student.Address,
-                PhoneNumber = student.PhoneNumber,
-                Department = student.Department,
-                AcademicYear = student.AcademicYear,
-                PreviousInternshipDays = student.PreviousInternshipDays,
-                HealthAidStatus = student.HealthAidStatus,
-                InternshipStartDate = document?.InternshipStartDate ?? DateTime.MinValue,
-                InternshipEndDate = document?.InternshipEndDate ?? DateTime.MinValue,
-                InternshipDays = document?.WeeklyWorkDays
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? []
-            };
-        }
-
-        private static string GetProfileStatus(Document? document)
-        {
-            if (document == null)
-                return StudentProfileStatus.Draft;
-
-            return document.Status switch
-            {
-                DocumentStatus.ProfileReviewing => StudentProfileStatus.Reviewing,
-                DocumentStatus.ProfileApproved => StudentProfileStatus.Approved,
-                DocumentStatus.ProfileNeedsCorrection => StudentProfileStatus.NeedsCorrection,
-                DocumentStatus.Completed => "Completed",
-                _ when CanUploadDocument(document) => StudentProfileStatus.Approved,
-                _ => StudentProfileStatus.Draft
-            };
-        }
-
-        // Form onayından sonraki belge yükleme ve düzeltme adımlarına izin verme
-        private static bool CanUploadDocument(Document? document)
-        {
-            if (document == null)
-                return false;
-
-            if (document.Status == DocumentStatus.ProfileApproved)
-                return true;
-
-            bool hasUploadedDocument = string.IsNullOrWhiteSpace(document.FilePath) == false;
-            bool formWasApproved = document.Status is DocumentStatus.Uploaded or
-                DocumentStatus.Reviewing or DocumentStatus.Incomplete or
-                DocumentStatus.AwaitingStudentApproval or DocumentStatus.Approved;
-
-            return hasUploadedDocument && formWasApproved;
-        }
-
-        private string GetPendingDirectory()
-        {
-            return Path.Combine(environment.ContentRootPath, "Uploads", "PendingDocuments");
-        }
-
-        // Oturum anahtarıyla öğrencinin geçici dosya yolunu bulma
-        private string? GetPendingUploadPath(int userId)
-        {
-            string? token = HttpContext.Session.GetString("PendingDocumentToken");
-            string? extension = HttpContext.Session.GetString("PendingDocumentExtension");
-            if (!Guid.TryParseExact(token, "N", out _) ||
-                extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
-                return null;
-
-            return Path.Combine(GetPendingDirectory(), $"{userId}_{token}{extension}");
-        }
-
-        // Öğrencinin geçici dosyasını ve oturum bilgilerini temizleme
-        private void DeletePendingUpload(int userId)
-        {
-            string? path = GetPendingUploadPath(userId);
-            if (path != null)
-                TryDeleteUploadFile(path);
-
-            HttpContext.Session.Remove("PendingDocumentToken");
-            HttpContext.Session.Remove("PendingDocumentExtension");
-            HttpContext.Session.Remove("PendingDocumentFileName");
-        }
-
-        // Önceki belge dosyasını güvenli konumdan silme
-        private void DeleteStoredDocument(string? relativePath, string currentPath)
-        {
-            if (string.IsNullOrWhiteSpace(relativePath))
-                return;
-
-            try
-            {
-                string directory = Path.GetFullPath(Path.Combine(
-                    environment.ContentRootPath, "Uploads", "Documents"));
-                string previousPath = Path.GetFullPath(Path.Combine(
-                    environment.ContentRootPath,
-                    relativePath.Replace('/', Path.DirectorySeparatorChar)));
-                if (string.Equals(Path.GetDirectoryName(previousPath), directory,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(previousPath, currentPath, StringComparison.OrdinalIgnoreCase))
-                    TryDeleteUploadFile(previousPath);
-            }
-            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                logger.LogWarning(exception, "Önceki Ek-16 dosyasının yolu okunamadı.");
-            }
-        }
-
-        //Yükleme artığını silmeyi deneme ve silme hatasını kaydetme
-        private void TryDeleteUploadFile(string path)
-        {
-            try
-            {
-                if (System.IO.File.Exists(path))
-                    System.IO.File.Delete(path);
-            }
-            catch (Exception exception)
-            {
-                // Temizlik hatası da loglanır; dosya yolu/istisna kullanıcıya gösterilmez.
-                logger.LogError(exception, "Yükleme artığı silinemedi: {Path}", path);
-            }
-        }
     }
 }

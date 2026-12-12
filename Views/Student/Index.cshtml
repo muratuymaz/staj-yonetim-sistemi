@@ -91,7 +91,37 @@
                         <label for="email">E-posta <span class="required-mark">*</span></label>
                         <input id="email" name="Email" type="email" autocomplete="email" placeholder="ornek@alanadi.com" required />
                     </div>
+                    <div class="form-group">
+                        <label for="faxNumber">Faks</label>
+                        <input id="faxNumber" name="FaxNumber" type="tel" />
+                    </div>
 
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3>Staj yapılan işyeri</h3>
+                <div class="form-grid two-columns">
+                    <div class="form-group"><label for="workplaceName">İşyeri adı</label><input id="workplaceName" name="Workplace.Name" /></div>
+                    <div class="form-group"><label for="workplaceSector">Hizmet alanı</label><input id="workplaceSector" name="Workplace.Sector" /></div>
+                    <div class="form-group full-width"><label for="workplaceAddress">İşyeri adresi</label><textarea id="workplaceAddress" name="Workplace.Address" rows="2"></textarea></div>
+                    <div class="form-group"><label for="workplacePhone">İşyeri telefonu</label><input id="workplacePhone" name="Workplace.Phone" type="tel" /></div>
+                    <div class="form-group"><label for="workplaceFax">İşyeri faksı</label><input id="workplaceFax" name="Workplace.Fax" type="tel" /></div>
+                    <div class="form-group"><label for="workplaceEmail">İşyeri e-postası</label><input id="workplaceEmail" name="Workplace.Email" type="email" /></div>
+                    <div class="form-group"><label for="workplaceWebsite">Web adresi</label><input id="workplaceWebsite" name="Workplace.Website" type="url" /></div>
+                    <div class="form-group"><label for="workplaceAbroad">Yurt dışı stajı</label><select id="workplaceAbroad" name="Workplace.Abroad"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
+                    <div class="form-group"><label for="workplaceWeekend">Hafta sonu çalışılıyor mu?</label><select id="workplaceWeekend" name="Workplace.Weekend"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
+                    <div class="form-group"><label for="workplaceEmployees">Çalışan sayısı</label><input id="workplaceEmployees" name="Workplace.EmployeeCount" type="number" min="0" step="1" /></div>
+                    <div class="form-group"><label for="workplacePaid">Ücret alınıyor mu?</label><select id="workplacePaid" name="Workplace.Paid"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
+                </div>
+            </div>
+            <div class="form-section">
+                <h3>İşveren veya yetkili</h3>
+                <div class="form-grid two-columns">
+                    <div class="form-group"><label for="contactName">Ad soyad</label><input id="contactName" name="Workplace.ContactName" /></div>
+                    <div class="form-group"><label for="contactTitle">Görev / unvan</label><input id="contactTitle" name="Workplace.ContactTitle" /></div>
+                    <div class="form-group"><label for="contactEmail">E-posta</label><input id="contactEmail" name="Workplace.ContactEmail" type="email" /></div>
+                    <div class="form-group"><label for="contactPhone">Telefon</label><input id="contactPhone" name="Workplace.ContactPhone" type="tel" /></div>
                 </div>
             </div>
 
@@ -116,6 +146,13 @@
                         <label for="previousInternshipDays">Daha önce yapılan staj gün sayısı</label>
                         <input id="previousInternshipDays" name="PreviousInternshipDays" type="number" min="0" step="1" placeholder="0" />
                     </div>
+
+                    <div class="form-group">
+                        <label for="engineerCount">İşyerindeki mühendis sayısı</label>
+                        <input id="engineerCount" name="EngineerCount" type="number" min="1" step="1" placeholder="Mühendis sayısı" />
+                    </div>
+
+                    <div id="engineerDepartments" class="form-group full-width" hidden></div>
 
                     <div class="form-group">
                         <label for="healthAidStatus">Ek-16 sağlık yardım statüsü <span class="required-mark">*</span></label>
@@ -192,8 +229,6 @@
     <details id="documentReport" class="panel-card student-document-report" hidden>
         <summary>Belge kontrol sonucu</summary>
         <div class="student-document-report-content">
-        <p id="documentReportStatus" role="status"></p>
-        <p id="documentReportSummary" class="description"></p>
         <div class="table-wrapper">
             <table class="admin-table">
                 <thead><tr><th>Alan</th><th>Belgedeki değer</th><th>Formdaki değer</th><th>Sonuç</th></tr></thead>

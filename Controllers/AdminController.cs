@@ -14,6 +14,7 @@ namespace StajYonetimSistemi.Controllers
         private readonly StajDbContext database;
         private readonly StudentDatasetImportService datasetImportService;
         private readonly DocumentFieldComparisonService comparisonService;
+        private readonly Ek17Service ek17Service;
         private readonly IWebHostEnvironment environment;
         private readonly ILogger<AdminController> logger;
 
@@ -21,12 +22,14 @@ namespace StajYonetimSistemi.Controllers
             StajDbContext database,
             StudentDatasetImportService datasetImportService,
             DocumentFieldComparisonService comparisonService,
+            Ek17Service ek17Service,
             IWebHostEnvironment environment,
             ILogger<AdminController> logger)
         {
             this.database = database;
             this.datasetImportService = datasetImportService;
             this.comparisonService = comparisonService;
+            this.ek17Service = ek17Service;
             this.environment = environment;
             this.logger = logger;
         }
@@ -42,6 +45,7 @@ namespace StajYonetimSistemi.Controllers
             Dictionary<int, Document> latestDocuments = (await database.Documents
                     .AsNoTracking()
                     .OrderByDescending(document => document.UploadedAt)
+                    .ThenByDescending(document => document.Id)
                     .ToListAsync(cancellationToken))
                 .GroupBy(document => document.StudentId)
                 .ToDictionary(group => group.Key, group => group.First());
@@ -58,6 +62,26 @@ namespace StajYonetimSistemi.Controllers
                 .ToList();
 
             return View(model);
+        }
+
+        // Seçilen tamamlanan belgelerle Ek-17 dosyasını indirme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateEk17(List<int> documentIds, CancellationToken cancellationToken)
+        {
+            try
+            {
+                byte[] file = await ek17Service.CreateAsync(documentIds, cancellationToken);
+                return File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Ek-17.xlsx");
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException)
+            {
+                logger.LogWarning(exception, "Ek-17 oluşturulamadı.");
+                TempData["Ek17Error"] = exception is IOException
+                    ? "Ek-17 şablonu okunamadı."
+                    : exception.Message;
+                return RedirectToAction(nameof(Index));
+            }
         }
 
         // Admin tarafından test veri setini referans tablosuna aktarma

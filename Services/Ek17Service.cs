@@ -128,6 +128,8 @@ public class Ek17Service
                 SetCellText(sheetData, $"H{row}", FormatDate(document.InternshipStartDate));
                 SetCellText(sheetData, $"I{row}", FormatDate(document.InternshipEndDate));
                 SetCellText(sheetData, $"J{row}", result?.InternshipDayCount?.ToString(CultureInfo.InvariantCulture) ?? "");
+                // Okunmuşsa işyeri bilgisini şablona aktarma
+                SetCellText(sheetData, $"M{row}", result?.WorkplaceName ?? "");
             }
 
             worksheetPart.Worksheet!.Save();

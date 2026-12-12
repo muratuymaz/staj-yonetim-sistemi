@@ -157,10 +157,21 @@
             </div>
         </div>
 
+        <form id="ek17Form" asp-controller="Admin" asp-action="CreateEk17" method="post" hidden>
+            @Html.AntiForgeryToken()
+            <button class="primary-button" type="submit">Seçilenlerle Ek-17 oluştur</button>
+            <span>En fazla 17 öğrenci seçilebilir.</span>
+        </form>
+        @if (TempData["Ek17Error"] is string ek17Error)
+        {
+            <p class="form-message" role="alert">@ek17Error</p>
+        }
+
         <div class="table-wrapper registered-table-wrapper" role="region" aria-label="Kayıtlı öğrenci hesapları" tabindex="0">
             <table class="admin-table student-table registered-table">
                 <thead>
                     <tr>
+                        <th class="ek17-selection" hidden>Ek-17</th>
                         <th>Ad soyad</th>
                         <th>
                             <label for="registeredNumberSearch" class="table-search-label">Öğrenci no</label>
@@ -184,6 +195,13 @@
                             data-email="@student.Email" data-status="@student.DocumentStatus"
                             data-status-key="@student.DocumentStatusKey" tabindex="0"
                             aria-label="@student.FullName öğrenci kaydını aç">
+                            <td class="ek17-selection" hidden>
+                                @if (student.DocumentStatusKey == "completed" && student.DocumentId.HasValue)
+                                {
+                                    <input type="checkbox" name="documentIds" value="@student.DocumentId" form="ek17Form"
+                                           aria-label="@student.FullName Ek-17 için seç" />
+                                }
+                            </td>
                             <td><strong>@student.FullName</strong><small>@student.UserName</small></td>
                             <td>@(string.IsNullOrWhiteSpace(student.StudentNumber) ? "-" : student.StudentNumber)</td>
                             <td>@(string.IsNullOrWhiteSpace(student.Nationality) ? "-" : student.Nationality)</td>
@@ -196,7 +214,7 @@
                         </tr>
                     }
                     <tr id="registeredSearchEmpty" hidden>
-                        <td colspan="7">Filtrelerle eşleşen kayıt bulunamadı.</td>
+                        <td colspan="8">Filtrelerle eşleşen kayıt bulunamadı.</td>
                     </tr>
                 </tbody>
             </table>
@@ -240,8 +258,6 @@
             </div>
             </div>
         </details>
-
-        <partial name="_DocumentReport" />
 
         <form id="adminStudentForm" asp-controller="Admin" asp-action="SaveStudent" method="post">
             @Html.AntiForgeryToken()

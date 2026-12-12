@@ -267,6 +267,10 @@ function filterRegisteredStudents() {
 // Seçilen sekmeye göre tamamlanan başvuruları gösterme
 function selectStudentTab(completed) {
     showCompletedStudents = completed;
+    document.getElementById("ek17Form").hidden = !completed;
+    document.querySelectorAll(".ek17-selection").forEach(cell => cell.hidden = !completed);
+    if (!completed) document.querySelectorAll("#ek17Form ~ .table-wrapper input[name='documentIds']")
+        .forEach(input => input.checked = false);
     allStudentsTab.classList.toggle("active-tab", !completed);
     completedStudentsTab.classList.toggle("active-tab", completed);
     allStudentsTab.setAttribute("aria-pressed", String(!completed));
@@ -290,36 +294,6 @@ const fieldLabels = {
     InternshipStartDate: "Staj başlangıcı", InternshipEndDate: "Staj bitişi",
     InternshipDayCount: "Toplam staj günü"
 };
-
-// Belgeden çıkarılan alanları ve okunamayan değerleri raporda gösterme
-function renderDocumentReadRows(comparisons, emptyText) {
-    const target = document.getElementById("documentReadRows");
-    target.replaceChildren();
-
-    if (!comparisons?.length) {
-        const row = document.createElement("tr");
-        const cell = document.createElement("td");
-        cell.colSpan = 3;
-        cell.textContent = emptyText;
-        row.append(cell);
-        target.append(row);
-        return;
-    }
-
-    for (const item of comparisons) {
-        const row = document.createElement("tr");
-        const field = document.createElement("th");
-        field.scope = "row";
-        field.textContent = fieldLabels[item.fieldName] ?? item.fieldName;
-        const value = document.createElement("td");
-        const documentValue = item.documentValue?.trim();
-        value.textContent = documentValue || "—";
-        const status = document.createElement("td");
-        status.textContent = documentValue ? "Okundu" : "Belgeden okunamadı";
-        row.append(field, value, status);
-        target.append(row);
-    }
-}
 
 // Belge, form ve referans alanlarının karşılaştırma tablosunu oluşturma
 function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, successText) {
@@ -406,9 +380,7 @@ async function showStudentDetails(studentId) {
     document.getElementById("adminStudentEdit").open = false;
     document.getElementById("referenceComparisonSection").open = false;
     document.getElementById("documentComparisonSection").open = false;
-    document.getElementById("adminDocumentReport").open = false;
     detailMessage.textContent = "Öğrenci bilgileri yükleniyor...";
-    renderDocumentReadRows(null, "Belge okuma sonucu yükleniyor...");
     renderComparisonRows("referenceComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
     renderComparisonRows("documentComparisonRows", null, "", "Karşılaştırma yükleniyor...", "");
 
@@ -431,9 +403,6 @@ async function showStudentDetails(studentId) {
             "Belgeden okunamadı", data.documentName
                 ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi bekleniyor.",
             "Ek-16 belgesi ve öğrenci formu eşleşiyor.");
-        renderDocumentReadRows(data.documentComparisons, data.documentName
-            ? "Belge okuma sonucu bulunamadı." : "Ek-16 belgesi bekleniyor.");
-
         completeAdminDocument.disabled = !data.canComplete;
         approveStudentProfile.disabled = !data.canApproveProfile;
         requestProfileCorrection.disabled = !data.canRequestCorrection;
@@ -450,13 +419,24 @@ document.querySelectorAll(".registered-student-row").forEach(row => {
         history.replaceState(null, "", `/Admin?studentId=${studentId}`);
         showStudentDetails(studentId);
     };
-    row.addEventListener("click", open);
+    row.addEventListener("click", event => {
+        if (!event.target.closest(".ek17-selection")) open();
+    });
     row.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (event.target === row && (event.key === "Enter" || event.key === " ")) {
             event.preventDefault();
             open();
         }
     });
+});
+
+// Seçim sayısını dosyayı göndermeden önce kontrol etme
+document.getElementById("ek17Form")?.addEventListener("submit", event => {
+    const count = document.querySelectorAll("input[name='documentIds']:checked").length;
+    if (count < 1 || count > 17) {
+        event.preventDefault();
+        alert("Ek-17 için 1 ile 17 arasında öğrenci seçin.");
+    }
 });
 
 document.getElementById("closeStudentDetails")?.addEventListener("click", () => {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text.Json;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Filters;
 using StajYonetimSistemi.Models;
@@ -75,6 +76,7 @@ namespace StajYonetimSistemi.Controllers
             profile.BirthDate = student.BirthDate;
             profile.Address = student.Address;
             profile.PhoneNumber = student.PhoneNumber;
+            profile.FaxNumber = student.FaxNumber;
             profile.Department = student.Department;
             profile.AcademicYear = student.AcademicYear;
             profile.PreviousInternshipDays = student.PreviousInternshipDays;
@@ -87,6 +89,23 @@ namespace StajYonetimSistemi.Controllers
                 .FirstOrDefault();
 
             profile.GoogleFormUrl = savedForm?.GoogleFormUrl ?? "";
+
+            // Öğrencinin kaydettiği mühendis bilgilerini forma aktarma
+            if (!string.IsNullOrWhiteSpace(savedForm?.EngineerGraduationDepartment))
+            {
+                try
+                {
+                    EngineerInformation? information = JsonSerializer.Deserialize<EngineerInformation>(
+                        savedForm.EngineerGraduationDepartment);
+                    profile.EngineerCount = information?.Count;
+                    profile.EngineerDepartments = information?.Departments ?? new();
+                    profile.Workplace = information?.Workplace;
+                }
+                catch (JsonException)
+                {
+                    profile.EngineerDepartments = new List<string> { savedForm.EngineerGraduationDepartment };
+                }
+            }
 
             profile.InternshipStartDate = savedForm?.InternshipStartDate ?? DateTime.MinValue;
             profile.InternshipEndDate = savedForm?.InternshipEndDate ?? DateTime.MinValue;
@@ -158,6 +177,12 @@ namespace StajYonetimSistemi.Controllers
                 form.InternshipDays.Any(day => !allowedDays.Contains(day)))
                 return BadRequest("En az bir geçerli staj günü seçin.");
 
+            // Girilen mühendis sayısına göre bölüm bilgilerini kontrol etme
+            if (form.EngineerCount.HasValue && (form.EngineerCount < 1 ||
+                (form.EngineerCount < 5 && (form.EngineerDepartments.Count != form.EngineerCount ||
+                    form.EngineerDepartments.Any(string.IsNullOrWhiteSpace)))))
+                return BadRequest("Mühendis sayısını ve mezuniyet bölümlerini kontrol edin.");
+
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             Student? student = await database.Students.FindAsync(
                 new object[] { userId }, cancellationToken);
@@ -186,6 +211,7 @@ namespace StajYonetimSistemi.Controllers
             student.BirthDate = form.BirthDate;
             student.Address = form.Address;
             student.PhoneNumber = form.PhoneNumber;
+            student.FaxNumber = string.IsNullOrWhiteSpace(form.FaxNumber) ? null : form.FaxNumber.Trim();
             student.Department = form.Department;
             student.AcademicYear = form.AcademicYear;
             student.PreviousInternshipDays = form.PreviousInternshipDays;
@@ -208,6 +234,14 @@ namespace StajYonetimSistemi.Controllers
             savedForm.InternshipEndDate = form.InternshipEndDate;
             savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
             savedForm.GoogleFormUrl = googleFormUrl;
+            savedForm.EngineerGraduationDepartment = JsonSerializer.Serialize(new EngineerInformation
+                {
+                    Count = form.EngineerCount,
+                    Departments = form.EngineerCount.HasValue && form.EngineerCount < 5
+                        ? form.EngineerDepartments.Select(department => department.Trim()).ToList()
+                        : new List<string>(),
+                    Workplace = form.Workplace
+                });
             savedForm.Status = DocumentStatus.ProfileReviewing;
 
             await database.SaveChangesAsync(cancellationToken);

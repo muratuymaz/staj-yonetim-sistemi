@@ -4,20 +4,38 @@ const profileFormMessage = document.getElementById("profileFormMessage");
 const documentUploadForm = document.getElementById("studentDocumentUploadForm");
 const documentUploadMessage = document.getElementById("documentUploadMessage");
 const documentReport = document.getElementById("documentReport");
-const documentReportStatus = document.getElementById("documentReportStatus");
-const documentReportSummary = document.getElementById("documentReportSummary");
 const documentReportRows = document.getElementById("documentReportRows");
 const confirmDocumentUpload = document.getElementById("confirmDocumentUpload");
 const cancelDocumentUpload = document.getElementById("cancelDocumentUpload");
+const engineerCount = document.getElementById("engineerCount");
+const engineerDepartments = document.getElementById("engineerDepartments");
 
-const documentStatuses = {
-    Uploaded: "Yüklendi",
-    Reviewing: "İnceleniyor",
-    Incomplete: "Hatalı / Eksik",
-    AwaitingStudentApproval: "Öğrenci onayı bekleniyor",
-    Approved: "Onaylandı",
-    Completed: "Tamamlandı"
-};
+// Mühendis sayısı beşten azsa her mühendis için bölüm alanı gösterme
+engineerCount.addEventListener("input", () => {
+    const count = Number(engineerCount.value);
+    const fields = engineerDepartments.querySelectorAll("input");
+    engineerDepartments.hidden = !Number.isInteger(count) || count < 1 || count > 4;
+
+    for (let i = 0; i < 4; i++) {
+        let input = fields[i];
+        if (!input) {
+            const label = document.createElement("label");
+            input = document.createElement("input");
+            input.type = "text";
+            input.name = "EngineerDepartments";
+            input.id = `engineerDepartment${i + 1}`;
+            label.htmlFor = input.id;
+            label.textContent = `${i + 1}. mühendisin mezun olduğu bölüm`;
+            const group = document.createElement("div");
+            group.className = "form-group";
+            group.append(label, input);
+            engineerDepartments.append(group);
+        }
+        input.parentElement.hidden = engineerDepartments.hidden || i >= count;
+        input.disabled = input.parentElement.hidden;
+        input.required = !input.disabled;
+    }
+});
 
 const comparisonLabels = {
     FullName: "Ad soyad", IdentityNumber: "Kimlik no", Nationality: "Uyruk",
@@ -45,20 +63,15 @@ async function loadDocumentReport() {
     documentReport.hidden = !report.hasDocument;
     if (!report.hasDocument) return;
 
-    documentReportStatus.textContent = `${report.originalFileName} — ${documentStatuses[report.status] ?? report.status}`;
     documentReportRows.replaceChildren();
 
     if (!report.fieldComparisons) {
-        documentReportSummary.textContent = "Bu dosya türünden alanlar otomatik okunamadı. Belge inceleme bekliyor.";
+        const row = documentReportRows.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 4;
+        cell.textContent = "Belgeden alanlar okunamadı.";
         return;
     }
-
-    const mismatches = report.fieldComparisons.filter(item => item.status !== "match").length;
-    documentReportSummary.textContent = mismatches === 0
-        ? report.status === "Completed"
-            ? "Alanlar eşleşiyor ve belge tamamlandı. Öğrenci tarafından değiştirilemez."
-            : "Kontrol edilen form ve belge bilgileri eşleşiyor. Admin incelemesi bekleniyor."
-        : `${mismatches} alanda uyuşmazlık veya okunamayan bilgi var. Düzeltilmiş Ek-16 ile yeniden yükleyin.`;
 
     for (const item of report.fieldComparisons) {
         const row = document.createElement("tr");
@@ -110,6 +123,7 @@ async function loadSavedProfile() {
             BirthDate: profile.birthDate?.substring(0, 10),
             Address: profile.address,
             PhoneNumber: profile.phoneNumber,
+            FaxNumber: profile.faxNumber,
             Department: profile.department,
             AcademicYear: profile.academicYear,
             PreviousInternshipDays: profile.previousInternshipDays,
@@ -119,6 +133,18 @@ async function loadSavedProfile() {
             InternshipEndDate: profile.internshipEndDate?.substring(0, 10)
         };
         Object.entries(fields).forEach(([name, value]) => setProfileValue(name, value));
+
+        // Kaydedilen işyeri ve yetkili bilgilerini forma aktarma
+        for (const [name, value] of Object.entries(profile.workplace ?? {})) {
+            setProfileValue(`Workplace.${name[0].toUpperCase()}${name.slice(1)}`, value);
+        }
+
+        // Kaydedilen mühendis bölümlerini yeniden gösterme
+        engineerCount.value = profile.engineerCount ?? "";
+        engineerCount.dispatchEvent(new Event("input"));
+        engineerDepartments.querySelectorAll("input").forEach((input, index) => {
+            input.value = profile.engineerDepartments?.[index] ?? "";
+        });
 
         // Son kayıtta seçilen haftalık staj günlerini yeniden işaretleme
         const savedDays = profile.internshipDays ?? [];
@@ -135,6 +161,9 @@ async function loadSavedProfile() {
         // Tamamlanan başvuruda öğrenci formunu düzenlemeye kapatma
         profileForm.querySelectorAll("input:not([type='hidden']), select, textarea, button")
             .forEach(input => input.disabled = isCompleted);
+        engineerDepartments.querySelectorAll("input").forEach(input => {
+            input.disabled = isCompleted || input.parentElement.hidden;
+        });
 
         documentUploadMessage.textContent = canUploadDocument
             ? "Formunuz onaylandı. Ek-16 belgenizi yükleyebilirsiniz."
@@ -228,17 +257,12 @@ if (profileForm && profileFormMessage) {
         }
     });
 
-    function showUploadComparison(comparisons, isPending) {
+    function showUploadComparison(comparisons) {
         if (!comparisons) return;
 
         documentReport.hidden = false;
         documentReport.open = true;
-        documentReportStatus.textContent = isPending ? "Belge öğrenci onayı bekliyor" : "Belgede uyuşmayan alanlar var";
         documentReportRows.replaceChildren();
-        const mismatches = comparisons.filter(item => item.status !== "match").length;
-        documentReportSummary.textContent = mismatches === 0
-            ? "Kontrol edilen alanlar form bilgileriyle eşleşiyor."
-            : `${mismatches} alanda uyuşmazlık veya okunamayan bilgi var.`;
 
         for (const item of comparisons) {
             const row = document.createElement("tr");
@@ -305,7 +329,7 @@ if (profileForm && profileFormMessage) {
 
             documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
             fileInput.value = "";
-            showUploadComparison(result?.fieldComparisons, result?.awaitingStudentApproval === true);
+            showUploadComparison(result?.fieldComparisons);
             confirmDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
             cancelDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
         } catch {
@@ -331,7 +355,7 @@ if (profileForm && profileFormMessage) {
                 documentReport.hidden = true;
                 await loadDocumentReport().catch(() => {});
             } else if (result?.fieldComparisons) {
-                showUploadComparison(result.fieldComparisons, false);
+                showUploadComparison(result.fieldComparisons);
             }
         } catch {
             documentUploadMessage.textContent = "Belge gönderilirken bağlantı hatası oluştu.";

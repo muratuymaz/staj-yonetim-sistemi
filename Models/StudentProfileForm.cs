@@ -4,6 +4,10 @@ namespace StajYonetimSistemi.Models;
 
 public class StudentProfileForm
 {
+    public int? EngineerCount { get; set; }
+    public string? FaxNumber { get; set; }
+    public WorkplaceInformation? Workplace { get; set; }
+    public List<string> EngineerDepartments { get; set; } = new();
     private string email = "";
     private string studentNumber = "";
     private string fullName = "";

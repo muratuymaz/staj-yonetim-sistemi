@@ -217,6 +217,9 @@ namespace StajYonetimSistemi.Controllers
             if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
                 return BadRequest("Kimlik numarasını uyruk seçimine göre kontrol edin.");
 
+            if (!AcademicYearValidator.IsValid(form.AcademicYear))
+                return BadRequest("Öğretim yılı ve yarıyıl bilgisini kontrol edin.");
+
             if (new EmailAddressAttribute().IsValid(form.Email) == false ||
                 new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,
                     form.Address, form.Department, form.AcademicYear, form.Email, form.PhoneNumber }
@@ -238,6 +241,10 @@ namespace StajYonetimSistemi.Controllers
                 if (form.InternshipStartDate == DateTime.MinValue ||
                     form.InternshipEndDate < form.InternshipStartDate)
                     return BadRequest("Staj tarihlerini kontrol edin.");
+
+                if (!AcademicYearValidator.IsValid(
+                    form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
+                    return BadRequest("Öğretim yılı ve staj tarihlerini kontrol edin.");
 
                 string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
                 if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
@@ -372,6 +379,10 @@ namespace StajYonetimSistemi.Controllers
                 .FirstOrDefaultAsync(item => item.DocumentId == document.Id, cancellationToken);
 
             if (student == null || reference == null || readResult == null ||
+                !AcademicYearValidator.IsValid(
+                    student.AcademicYear,
+                    document.InternshipStartDate ?? DateTime.MinValue,
+                    document.InternshipEndDate ?? DateTime.MinValue) ||
                 comparisonService.ValidateEngineerCount(readResult).BlocksApproval ||
                 !AllFieldsMatch(comparisonService.CompareStudentWithReference(student, reference)) ||
                 !AllFieldsMatch(comparisonService.Compare(readResult, CreateSavedForm(student, document))))

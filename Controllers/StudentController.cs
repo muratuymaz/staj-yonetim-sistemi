@@ -149,6 +149,10 @@ namespace StajYonetimSistemi.Controllers
                 form.InternshipEndDate < form.InternshipStartDate)
                 return BadRequest("Staj başlangıç ve bitiş tarihlerini kontrol edin.");
 
+            if (!AcademicYearValidator.IsValid(
+                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
+                return BadRequest("Öğretim yılı ve staj tarihlerini kontrol edin.");
+
             string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
             if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
                 form.InternshipDays.Any(day => !allowedDays.Contains(day)))
@@ -310,6 +314,10 @@ namespace StajYonetimSistemi.Controllers
                 form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
                 return Conflict("Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
+            if (!AcademicYearValidator.IsValid(
+                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
+                return Conflict("Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.");
+
             string? deadlineError = GetDocumentDeadlineError(form.InternshipStartDate, DateTime.UtcNow);
             if (deadlineError != null)
                 return Conflict(deadlineError);
@@ -422,6 +430,17 @@ namespace StajYonetimSistemi.Controllers
             }
 
             StudentProfileForm form = CreateSavedForm(student, document);
+
+            if (!AcademicYearValidator.IsValid(
+                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
+            {
+                DeletePendingUpload(userId);
+                return Conflict(new
+                {
+                    message = "Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.",
+                    pendingUploadRemoved = true
+                });
+            }
 
             // Onay anını teslim zamanı olarak alıp son teslim gününü tekrar kontrol etme
             DateTime submittedAtUtc = DateTime.UtcNow;

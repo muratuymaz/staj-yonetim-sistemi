@@ -308,6 +308,9 @@ public class StudentDatasetImportService
         if (!IdentityNumberValidator.IsValid(identityNumber, nationality))
             rowErrors.Add("kimlik numarasi uyruk secimine uygun degil");
 
+        if (!AcademicYearValidator.IsValid(academicYear, requireSemester: false))
+            rowErrors.Add("ogretim yili gecersiz");
+
         bool validBirthDate = DateTime.TryParse(
             birthDateText, CultureInfo.GetCultureInfo("tr-TR"),
             DateTimeStyles.AllowWhiteSpaces, out DateTime birthDate) ||

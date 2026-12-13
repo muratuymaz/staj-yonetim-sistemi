@@ -6,12 +6,6 @@ namespace StajYonetimSistemi.Services;
 
 public static class StudentProfileService
 {
-    public static (string First, string Last) SplitFullName(string? fullName)
-    {
-        string[] parts = (fullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length < 2 ? (string.Join(" ", parts), "")
-            : (string.Join(" ", parts[..^1]), parts[^1]);
-    }
     private const int DocumentSubmissionLeadDays = 30;
     private static readonly TimeZoneInfo TurkeyTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "Turkey Standard Time" : "Europe/Istanbul");
@@ -78,9 +72,8 @@ public static class StudentProfileService
         {
             Email = student.Email,
             StudentNumber = student.StudentNumber,
-            FullName = string.IsNullOrWhiteSpace(student.FullName) ? student.UserName : student.FullName,
-            FirstName = student.FirstName ?? SplitFullName(student.FullName).First,
-            LastName = student.LastName ?? SplitFullName(student.FullName).Last,
+            FirstName = student.FirstName ?? "",
+            LastName = student.LastName ?? "",
             IdentityNumber = student.IdentityNumber,
             Nationality = student.Nationality,
             BirthDate = student.BirthDate,

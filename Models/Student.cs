@@ -4,7 +4,6 @@ namespace StajYonetimSistemi.Models;
 public class Student : User
 {
     private string studentNumber = "";
-    private string fullName = "";
     private string identityNumber = "";
     private string nationality = "";
     private DateTime birthDate;
@@ -26,20 +25,6 @@ public class Student : User
         set
         {
             studentNumber = value;
-        }
-    }
-
-    // Ad soyad bilgisini tutma
-    public string FullName
-    {
-        get
-        {
-            return fullName;
-        }
-
-        set
-        {
-            fullName = value;
         }
     }
 

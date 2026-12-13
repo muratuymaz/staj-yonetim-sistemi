@@ -38,8 +38,8 @@ namespace StajYonetimSistemi.Controllers
         {
             List<Student> students = await database.Students
                 .AsNoTracking()
-                .OrderBy(student => student.FullName)
-                .ThenBy(student => student.UserName)
+                .OrderBy(student => student.LastName)
+                .ThenBy(student => student.FirstName)
                 .ToListAsync(cancellationToken);
 
             Dictionary<int, Document> latestDocuments = (await database.Documents
@@ -230,7 +230,6 @@ namespace StajYonetimSistemi.Controllers
 
             form.FirstName = form.FirstName.Trim();
             form.LastName = form.LastName.Trim();
-            form.FullName = $"{form.FirstName} {form.LastName}";
             form.StudentNumber = form.StudentNumber.Trim();
             form.IdentityNumber = form.IdentityNumber.Trim();
             form.Nationality = form.Nationality.Trim();
@@ -286,7 +285,6 @@ namespace StajYonetimSistemi.Controllers
                 document.EngineerGraduationDepartment = StudentProfileService.PrepareWorkplaceInformation(form);
             }
 
-            student.FullName = form.FullName;
             student.FirstName = form.FirstName;
             student.LastName = form.LastName;
             student.StudentNumber = form.StudentNumber;
@@ -443,9 +441,8 @@ namespace StajYonetimSistemi.Controllers
         {
             StudentProfileForm profile = new StudentProfileForm
             {
-                FullName = student.FullName,
-                FirstName = student.FirstName ?? StudentProfileService.SplitFullName(student.FullName).First,
-                LastName = student.LastName ?? StudentProfileService.SplitFullName(student.FullName).Last,
+                FirstName = student.FirstName ?? "",
+                LastName = student.LastName ?? "",
                 StudentNumber = student.StudentNumber,
                 IdentityNumber = student.IdentityNumber,
                 Nationality = student.Nationality,
@@ -479,9 +476,9 @@ namespace StajYonetimSistemi.Controllers
                 UserName = student.UserName,
                 Email = student.Email,
                 StudentNumber = student.StudentNumber,
-                FullName = string.IsNullOrWhiteSpace(student.FullName)
+                FullName = string.IsNullOrWhiteSpace($"{student.FirstName} {student.LastName}".Trim())
                     ? student.UserName
-                    : student.FullName,
+                    : $"{student.FirstName} {student.LastName}".Trim(),
                 Nationality = student.Nationality,
                 Department = student.Department,
                 PhoneNumber = student.PhoneNumber,

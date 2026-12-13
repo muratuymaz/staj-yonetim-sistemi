@@ -11,7 +11,6 @@ public class StudentProfileForm
     public List<string> EngineerDepartments { get; set; } = new();
     private string email = "";
     private string studentNumber = "";
-    private string fullName = "";
     private string identityNumber = "";
     private string nationality = "";
     private DateTime birthDate;
@@ -64,20 +63,7 @@ public class StudentProfileForm
         }
     }
 
-    // Ad soyad bilgisini tutma
-    [Required]
-    public string FullName
-    {
-        get
-        {
-            return fullName;
-        }
-
-        set
-        {
-            fullName = value;
-        }
-    }
+    public string FullName => $"{FirstName} {LastName}".Trim();
 
     // Kimlik numarasını tutma
     [Required]

@@ -122,7 +122,6 @@ namespace StajYonetimSistemi.Controllers
 
             form.FirstName = form.FirstName.Trim();
             form.LastName = form.LastName.Trim();
-            form.FullName = $"{form.FirstName} {form.LastName}";
             form.StudentNumber = form.StudentNumber.Trim();
             form.IdentityNumber = form.IdentityNumber.Trim();
             form.Nationality = form.Nationality.Trim();
@@ -181,7 +180,6 @@ namespace StajYonetimSistemi.Controllers
             if (duplicateStudent || duplicateEmail)
                 return ErrorResponse(409, "Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
 
-            student.FullName = form.FullName;
             student.FirstName = form.FirstName;
             student.LastName = form.LastName;
             student.StudentNumber = form.StudentNumber;

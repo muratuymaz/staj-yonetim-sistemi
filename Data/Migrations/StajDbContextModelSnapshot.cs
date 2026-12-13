@@ -335,10 +335,6 @@ namespace StajYonetimSistemi.Data.Migrations
                     b.Property<string>("FirstName")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("FullName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<int>("HealthAidStatus")
                         .HasColumnType("INTEGER");
 

@@ -225,7 +225,7 @@ public sealed class DocumentFieldComparisonService
     {
         return new ComparisonProfile
         {
-            FullName = value.FullName,
+            FullName = $"{value.FirstName} {value.LastName}".Trim(),
             IdentityNumber = value.IdentityNumber,
             Nationality = value.Nationality,
             BirthDate = value.BirthDate,

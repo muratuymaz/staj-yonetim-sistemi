@@ -49,7 +49,6 @@ public static class StudentProfileValidator
 
         form.FirstName = form.FirstName.Trim();
         form.LastName = form.LastName.Trim();
-        form.FullName = $"{form.FirstName} {form.LastName}";
         form.StudentNumber = form.StudentNumber.Trim();
         form.IdentityNumber = form.IdentityNumber.Trim();
         form.Nationality = form.Nationality.Trim();

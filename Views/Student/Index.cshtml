@@ -110,7 +110,7 @@
                     <div class="form-group"><label for="workplaceEmail">İşyeri e-postası</label><input id="workplaceEmail" name="Workplace.Email" type="email" /></div>
                     <div class="form-group"><label for="workplaceWebsite">Web adresi</label><input id="workplaceWebsite" name="Workplace.Website" type="url" /></div>
                     <div class="form-group"><label for="workplaceAbroad">Yurt dışı stajı</label><select id="workplaceAbroad" name="Workplace.Abroad"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
-                    <div class="form-group"><label for="workplaceWeekend">Hafta sonu çalışılıyor mu?</label><select id="workplaceWeekend" name="Workplace.Weekend"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
+                    <div class="form-group"><label for="workplaceWeekend">Hafta sonu çalışma izni var mı?</label><select id="workplaceWeekend" name="Workplace.Weekend" required><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
                     <div class="form-group"><label for="workplaceEmployees">Çalışan sayısı</label><input id="workplaceEmployees" name="Workplace.EmployeeCount" type="number" min="0" step="1" /></div>
                     <div class="form-group"><label for="workplacePaid">Ücret alınıyor mu?</label><select id="workplacePaid" name="Workplace.Paid"><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
                 </div>
@@ -186,6 +186,8 @@
                             <label><input type="checkbox" name="InternshipDays" value="wednesday" /> Çarşamba</label>
                             <label><input type="checkbox" name="InternshipDays" value="thursday" /> Perşembe</label>
                             <label><input type="checkbox" name="InternshipDays" value="friday" /> Cuma</label>
+                            <label><input type="checkbox" name="InternshipDays" value="saturday" data-weekend-day disabled /> Cumartesi</label>
+                            <label><input type="checkbox" name="InternshipDays" value="sunday" data-weekend-day disabled /> Pazar</label>
                         </div>
                     </fieldset>
                 </div>

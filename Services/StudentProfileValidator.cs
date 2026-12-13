@@ -5,7 +5,28 @@ namespace StajYonetimSistemi.Services;
 
 public static class StudentProfileValidator
 {
-    public static readonly string[] AllowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+    public static readonly string[] Weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+    public static readonly string[] WeekendDays = ["saturday", "sunday"];
+
+    public static string[] AllowedDaysFor(StudentProfileForm form) => form.Workplace?.Weekend == "E"
+        ? [.. Weekdays, .. WeekendDays]
+        : Weekdays;
+
+    public static string? ValidateInternshipDays(StudentProfileForm form)
+    {
+        string? weekend = form.Workplace?.Weekend;
+        if (weekend is not ("E" or "H"))
+            return "Hafta sonu çalışma durumunu seçin (Evet/Hayır).";
+
+        string[] allowedDays = AllowedDaysFor(form);
+        if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
+            form.InternshipDays.Any(day => !allowedDays.Contains(day)) ||
+            form.InternshipDays.Distinct(StringComparer.Ordinal).Count() != form.InternshipDays.Count)
+            return weekend == "E" ? "En az bir geçerli staj günü seçin."
+                : "Hafta sonu izni yok. Yalnızca hafta içi günlerini seçin.";
+
+        return null;
+    }
 
     public static string? Validate(StudentProfileForm form, bool modelIsValid)
     {
@@ -55,10 +76,8 @@ public static class StudentProfileValidator
             form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
             return "Öğretim yılı ve staj tarihlerini kontrol edin.";
 
-        string[] allowedDays = AllowedDays;
-        if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
-            form.InternshipDays.Any(day => !allowedDays.Contains(day)))
-            return "En az bir geçerli staj günü seçin.";
+        string? internshipDaysError = ValidateInternshipDays(form);
+        if (internshipDaysError != null) return internshipDaysError;
 
         // Girilen mühendis sayısına göre bölüm bilgilerini kontrol etme
         if (form.EngineerCount.HasValue && (form.EngineerCount < 1 ||

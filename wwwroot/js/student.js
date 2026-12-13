@@ -9,6 +9,17 @@ const confirmDocumentUpload = document.getElementById("confirmDocumentUpload");
 const cancelDocumentUpload = document.getElementById("cancelDocumentUpload");
 const engineerCount = document.getElementById("engineerCount");
 const engineerDepartments = document.getElementById("engineerDepartments");
+const workplaceWeekend = profileForm?.querySelector("[name='Workplace.Weekend']");
+
+function updateWeekendDays() {
+    const allowed = workplaceWeekend?.value === "E";
+    profileForm?.querySelectorAll("[data-weekend-day]").forEach(input => {
+        if (!allowed) input.checked = false;
+        input.disabled = !allowed;
+    });
+}
+workplaceWeekend?.addEventListener("change", updateWeekendDays);
+updateWeekendDays();
 
 // Mühendis sayısı beşten azsa her mühendis için bölüm alanı gösterme
 engineerCount.addEventListener("input", () => {
@@ -151,6 +162,7 @@ async function loadSavedProfile() {
         profileForm.querySelectorAll("input[name='InternshipDays']").forEach(input => {
             input.checked = savedDays.includes(input.value);
         });
+        updateWeekendDays();
 
         const canUploadDocument = savedProfile.profileStatus === "Approved";
         const isCompleted = savedProfile.profileStatus === "Completed";
@@ -211,6 +223,8 @@ if (profileForm && profileFormMessage) {
         }
 
         const selectedDays = profileForm.querySelectorAll("input[name='InternshipDays']:checked");
+
+        updateWeekendDays();
 
         if (selectedDays.length === 0) {
             profileFormMessage.textContent = "En az bir staj günü seçmelisiniz.";

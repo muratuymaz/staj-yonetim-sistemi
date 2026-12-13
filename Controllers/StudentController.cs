@@ -149,10 +149,8 @@ namespace StajYonetimSistemi.Controllers
                 form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
                 return ErrorResponse(400, "Öğretim yılı ve staj tarihlerini kontrol edin.");
 
-            string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
-            if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
-                form.InternshipDays.Any(day => !allowedDays.Contains(day)))
-                return ErrorResponse(400, "En az bir geçerli staj günü seçin.");
+            string? daysError = StudentProfileValidator.ValidateInternshipDays(form);
+            if (daysError != null) return ErrorResponse(400, daysError);
 
             // Girilen mühendis sayısına göre bölüm bilgilerini kontrol etme
             if (form.EngineerCount.HasValue && (form.EngineerCount < 1 ||
@@ -209,7 +207,7 @@ namespace StajYonetimSistemi.Controllers
 
             savedForm.InternshipStartDate = form.InternshipStartDate;
             savedForm.InternshipEndDate = form.InternshipEndDate;
-            savedForm.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
+            savedForm.WeeklyWorkDays = string.Join(",", StudentProfileValidator.AllowedDaysFor(form).Where(form.InternshipDays.Contains));
             savedForm.GoogleFormUrl = googleFormUrl;
             savedForm.EngineerGraduationDepartment = JsonSerializer.Serialize(new EngineerInformation
                 {

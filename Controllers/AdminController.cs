@@ -260,7 +260,6 @@ namespace StajYonetimSistemi.Controllers
                 return Conflict("Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
 
             Document? document = await LatestDocument(studentId, cancellationToken);
-            if (document != null)
             {
                 if (form.InternshipStartDate == DateTime.MinValue ||
                     form.InternshipEndDate < form.InternshipStartDate)
@@ -270,14 +269,19 @@ namespace StajYonetimSistemi.Controllers
                     form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
                     return BadRequest("Öğretim yılı ve staj tarihlerini kontrol edin.");
 
-                string[] allowedDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
-                if (form.InternshipDays == null || form.InternshipDays.Count == 0 ||
-                    form.InternshipDays.Any(day => !allowedDays.Contains(day)))
-                    return BadRequest("En az bir geçerli staj günü seçin.");
+                string? daysError = StudentProfileValidator.ValidateInternshipDays(form);
+                if (daysError != null) return BadRequest(daysError);
+
+                if (document == null)
+                {
+                    document = new Document { StudentId = studentId, Status = DocumentStatus.ProfileReviewing };
+                    database.Documents.Add(document);
+                }
 
                 document.InternshipStartDate = form.InternshipStartDate;
                 document.InternshipEndDate = form.InternshipEndDate;
-                document.WeeklyWorkDays = string.Join(",", allowedDays.Where(form.InternshipDays.Contains));
+                document.WeeklyWorkDays = string.Join(",", StudentProfileValidator.AllowedDaysFor(form).Where(form.InternshipDays.Contains));
+                document.EngineerGraduationDepartment = StudentProfileService.PrepareWorkplaceInformation(form);
             }
 
             student.FullName = form.FullName;
@@ -433,7 +437,7 @@ namespace StajYonetimSistemi.Controllers
 
         private static StudentProfileForm CreateSavedForm(Student student, Document? document)
         {
-            return new StudentProfileForm
+            StudentProfileForm profile = new StudentProfileForm
             {
                 FullName = student.FullName,
                 StudentNumber = student.StudentNumber,
@@ -449,9 +453,11 @@ namespace StajYonetimSistemi.Controllers
                 HealthAidStatus = student.HealthAidStatus,
                 InternshipStartDate = document?.InternshipStartDate ?? DateTime.MinValue,
                 InternshipEndDate = document?.InternshipEndDate ?? DateTime.MinValue,
-                InternshipDays = document?.WeeklyWorkDays
+            InternshipDays = document?.WeeklyWorkDays
                     .Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? []
             };
+            StudentProfileService.LoadWorkplaceInformation(profile, document);
+            return profile;
         }
 
         private static AdminStudentViewModel CreateStudentRow(

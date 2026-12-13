@@ -372,7 +372,22 @@ function fillAdminForm(profile) {
     adminStudentForm.querySelectorAll("input[name='InternshipDays']").forEach(input => {
         input.checked = (profile.internshipDays ?? []).includes(input.value);
     });
+    const weekend = adminStudentForm.elements.namedItem("Workplace.Weekend");
+    if (weekend) weekend.value = profile.workplace?.weekend ?? "H";
+    const enableWeekend = weekend?.value === "E";
+    adminStudentForm.querySelectorAll("[data-weekend-day]").forEach(input => {
+        input.disabled = !enableWeekend;
+        if (!enableWeekend) input.checked = false;
+    });
 }
+
+document.getElementById("adminWeekend")?.addEventListener("change", event => {
+    const enabled = event.target.value === "E";
+    adminStudentForm.querySelectorAll("[data-weekend-day]").forEach(input => {
+        input.disabled = !enabled;
+        if (!enabled) input.checked = false;
+    });
+});
 
 // Seçilen öğrencinin form, belge ve referans bilgilerini yükleme
 async function showStudentDetails(studentId) {

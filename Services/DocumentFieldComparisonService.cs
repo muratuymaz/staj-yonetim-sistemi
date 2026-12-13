@@ -70,7 +70,46 @@ public sealed class DocumentFieldComparisonService
         results.Add(CompareDate("InternshipStartDate", document.InternshipStartDate, form.InternshipStartDate));
         results.Add(CompareDate("InternshipEndDate", document.InternshipEndDate, form.InternshipEndDate));
         results.Add(CompareInternshipDays(document, form));
+        results.AddRange(CompareWorkplace(document, form.Workplace));
         return results;
+    }
+
+    // Ek-16 işyeri ve işveren alanlarını kayıtlı formla karşılaştırma
+    private static List<FieldComparisonResult> CompareWorkplace(
+        DocumentReadResult document,
+        WorkplaceInformation? workplace)
+    {
+        string? authorizedPerson = workplace == null
+            ? null
+            : string.Join(" ", new[] { workplace.ContactName, workplace.ContactTitle }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+
+        return new List<FieldComparisonResult>
+        {
+            CompareText("WorkplaceName", document.WorkplaceName, workplace?.Name),
+            CompareText("EmployerOrAuthorizedPerson", document.EmployerOrAuthorizedPerson, authorizedPerson),
+            ComparePhone("EmployerPhoneNumber", document.EmployerPhoneNumber, workplace?.Phone),
+            ComparePhone("EmployerFaxNumber", document.EmployerFaxNumber, workplace?.Fax),
+            CompareEmail("EmployerEmail", document.EmployerEmail, workplace?.Email),
+            CompareText("EmployerWebsite", document.EmployerWebsite, workplace?.Website),
+            CompareNumber("EmployeeCount", document.EmployeeCount, workplace?.EmployeeCount),
+            CompareWorkplaceChoice("WeekendWork", document.WeekendWork, workplace?.Weekend),
+            CompareWorkplaceChoice("ReceivesPay", document.ReceivesPay, workplace?.Paid)
+        };
+    }
+
+    // Belgedeki soru metninden E/H seçimini ayırıp formdaki seçimle karşılaştırma
+    private static FieldComparisonResult CompareWorkplaceChoice(string field, string? documentValue, string? formValue)
+    {
+        return CompareValues(field, documentValue, formValue,
+            NormalizeYesNo(documentValue), NormalizeYesNo(formValue));
+    }
+
+    private static string NormalizeYesNo(string? value)
+    {
+        MatchCollection choices = Regex.Matches(value ?? "", @"(?<![\p{L}])([EH])(?![\p{L}])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return choices.Count == 0 ? NormalizeText(value) : choices[^1].Groups[1].Value.ToUpperInvariant();
     }
 
     // Hesaplanan staj günlerini belgeden okunan toplamla karşılaştırma

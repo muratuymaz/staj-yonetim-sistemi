@@ -68,7 +68,7 @@ public static class StudentProfileService
 
     public static StudentProfileForm CreateSavedForm(Student student, Document? document)
     {
-        return new StudentProfileForm
+        StudentProfileForm profile = new StudentProfileForm
         {
             Email = student.Email,
             StudentNumber = student.StudentNumber,
@@ -89,6 +89,9 @@ public static class StudentProfileService
             InternshipDays = document?.WeeklyWorkDays
                 .Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? []
         };
+
+        LoadWorkplaceInformation(profile, document);
+        return profile;
     }
 
     public static string GetProfileStatus(Document? document)

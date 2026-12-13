@@ -43,7 +43,15 @@ public sealed class Ek16FieldExtractor
             InternshipStartDate = ReadDate(normalizedText, "STAJ BAŞLAMA TARİHİ"),
             InternshipEndDate = ReadDate(normalizedText, "STAJ BİTİŞ TARİHİ"),
             EngineerCount = ReadInteger(normalizedText, "MÜHENDİS SAYISI"),
-            EmployerFaxNumber = ReadOptionalValue(normalizedText, "FAX NO")
+            WorkplaceName = ReadWorkplaceValue(normalizedText, "STAJ YAPILAN YER"),
+            EmployerOrAuthorizedPerson = ReadWorkplaceValue(normalizedText, "İŞVEREN VEYA YETKİLİNİN"),
+            EmployerPhoneNumber = ReadWorkplaceValue(normalizedText, "TELEFON NO"),
+            EmployerFaxNumber = ReadWorkplaceValue(normalizedText, "FAX NO"),
+            EmployerEmail = ReadWorkplaceValue(normalizedText, "E-POSTA ADRESİ"),
+            EmployerWebsite = ReadWorkplaceValue(normalizedText, "WEB ADRESİ"),
+            EmployeeCount = ReadWorkplaceInteger(normalizedText, "ÇALIŞAN SAYISI"),
+            WeekendWork = ReadWorkplaceChoice(normalizedText, "HAFTA SONU"),
+            ReceivesPay = ReadWorkplaceChoice(normalizedText, "ÜCRET ALIYOR")
         };
 
         ReadIdentityAndNationality(normalizedText, result);
@@ -153,6 +161,32 @@ public sealed class Ek16FieldExtractor
     {
         string value = ReadValue(text, labels);
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    // Aynı başlıkların öğrenci ve işveren bölümlerinde karışmasını önleme
+    private static string? ReadWorkplaceValue(string text, params string[] labels)
+    {
+        Match workplaceLabel = Regex.Match(text, LabelPattern("STAJ YAPILAN YER"),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        string workplaceText = workplaceLabel.Success ? text[workplaceLabel.Index..] : text;
+        return ReadOptionalValue(workplaceText, labels);
+    }
+
+    private static int? ReadWorkplaceInteger(string text, params string[] labels)
+    {
+        Match workplaceLabel = Regex.Match(text, LabelPattern("STAJ YAPILAN YER"),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        string workplaceText = workplaceLabel.Success ? text[workplaceLabel.Index..] : text;
+        return ReadInteger(workplaceText, labels);
+    }
+
+    // E/H sorularındaki açıklama metninden seçilen cevabı ayırma
+    private static string? ReadWorkplaceChoice(string text, params string[] labels)
+    {
+        string? value = ReadWorkplaceValue(text, labels);
+        MatchCollection choices = Regex.Matches(value ?? "", @"(?<![\p{L}])([EH])(?![\p{L}])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return choices.Count == 0 ? null : choices[^1].Groups[1].Value.ToUpperInvariant();
     }
 
     // Belge metnindeki başlık ve boşluk farklılıklarını düzenleme

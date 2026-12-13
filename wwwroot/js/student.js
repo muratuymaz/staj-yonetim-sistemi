@@ -57,6 +57,14 @@ const comparisonLabels = {
     InternshipEndDate: "Staj bitişi", InternshipDayCount: "Toplam staj günü"
 };
 
+Object.assign(comparisonLabels, {
+    WorkplaceName: "Staj yapılan işyeri", EmployerOrAuthorizedPerson: "İşveren / yetkili",
+    EmployerPhoneNumber: "İşyeri telefonu", EmployerFaxNumber: "İşyeri faksı",
+    EmployerEmail: "İşyeri e-postası", EmployerWebsite: "İşyeri web adresi",
+    EmployeeCount: "Çalışan sayısı", WeekendWork: "Hafta sonu çalışması",
+    ReceivesPay: "Ücret alıyor mu?"
+});
+
 const comparisonStatuses = {
     match: "Eşleşiyor", mismatch: "Uyuşmuyor",
     unreadable: "Belgeden okunamadı", formValueMissing: "Formda boş",

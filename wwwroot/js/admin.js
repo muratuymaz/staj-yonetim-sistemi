@@ -310,6 +310,11 @@ document.querySelectorAll("input[name='documentIds'][form='ek17Form']").forEach(
 updateEk17Selection();
 
 const fieldLabels = {
+    WorkplaceName: "Staj yapılan işyeri", EmployerOrAuthorizedPerson: "İşveren / yetkili",
+    EmployerPhoneNumber: "İşyeri telefonu", EmployerFaxNumber: "İşyeri faksı",
+    EmployerEmail: "İşyeri e-postası", EmployerWebsite: "İşyeri web adresi",
+    EmployeeCount: "Çalışan sayısı", WeekendWork: "Hafta sonu çalışması",
+    ReceivesPay: "Ücret alıyor mu?",
     FullName: "Ad soyad", IdentityNumber: "Kimlik no", Nationality: "Uyruk",
     BirthDate: "Doğum tarihi", StudentNumber: "Öğrenci no", Address: "Adres",
     Department: "Bölüm", AcademicYear: "Ek-16 teslim yılı / yarıyılı",

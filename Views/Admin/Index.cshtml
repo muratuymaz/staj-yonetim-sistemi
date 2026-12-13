@@ -157,10 +157,15 @@
             </div>
         </div>
 
-        <form id="ek17Form" asp-controller="Admin" asp-action="CreateEk17" method="post" hidden>
+        <form id="ek17Form" class="ek17-toolbar" asp-controller="Admin" asp-action="CreateEk17" method="post" hidden>
             @Html.AntiForgeryToken()
-            <button class="primary-button" type="submit">Seçilenlerle Ek-17 oluştur</button>
-            <span>En fazla 17 öğrenci seçilebilir.</span>
+            <div>
+                <strong>Ek-17 listesi</strong>
+                <p>Tamamlanan öğrencileri seçin. Seçtiğiniz liste Excel dosyası olarak indirilecek.</p>
+                <span id="ek17SelectionCount" aria-live="polite">0 öğrenci seçildi</span>
+                <span id="ek17SelectionMessage" class="form-message" role="status"></span>
+            </div>
+            <button id="createEk17Button" class="primary-button" type="submit" disabled>Ek-17 oluştur ve indir</button>
         </form>
         @if (TempData["Ek17Error"] is string ek17Error)
         {

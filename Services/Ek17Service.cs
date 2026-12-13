@@ -85,10 +85,7 @@ public class Ek17Service
         if (students.Count != studentIds.Length)
             throw new InvalidOperationException("Seçilen belgelere ait öğrenci bilgileri bulunamadı.");
 
-        // Belgeden okunan staj günü değerlerini getirme
-        List<DocumentReadResult> readResults = await database.DocumentReadResults.AsNoTracking()
-            .Where(result => selectedIds.Contains(result.DocumentId))
-            .ToListAsync(cancellationToken);
+        InternshipDayCalculator dayCalculator = new();
         // Şablonu değiştirmeden düzenlenebilir bir kopyasını bellek üzerinde hazırlama
         byte[] templateBytes = await CreateAsync(cancellationToken);
         using MemoryStream output = new MemoryStream();
@@ -113,8 +110,9 @@ public class Ek17Service
             {
                 Document document = documents.Single(item => item.Id == selectedIds[index]);
                 Student student = students.Single(item => item.Id == document.StudentId);
-                DocumentReadResult? result = readResults.FirstOrDefault(item => item.DocumentId == document.Id);
                 int row = index + 6;
+                StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, document);
+                StudentProfileService.LoadWorkplaceInformation(profile, document);
 
                 // Kimlik ve yabancı uyruk bilgisini şablondaki ortak sütuna yazma
                 string identity = student.IdentityNumber;
@@ -128,9 +126,24 @@ public class Ek17Service
                     ? student.HealthAidStatus.ToString(CultureInfo.InvariantCulture) : "");
                 SetCellText(sheetData, $"H{row}", FormatDate(document.InternshipStartDate));
                 SetCellText(sheetData, $"I{row}", FormatDate(document.InternshipEndDate));
-                SetCellText(sheetData, $"J{row}", result?.InternshipDayCount?.ToString(CultureInfo.InvariantCulture) ?? "");
-                // Okunmuşsa işyeri bilgisini şablona aktarma
-                SetCellText(sheetData, $"M{row}", result?.WorkplaceName ?? "");
+                int? internshipDays = document.InternshipStartDate.HasValue &&
+                    document.InternshipEndDate.HasValue
+                    ? dayCalculator.Calculate(
+                        document.InternshipStartDate.Value,
+                        document.InternshipEndDate.Value,
+                        document.WeeklyWorkDays.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList())
+                    : null;
+                if (internshipDays == null)
+                    throw new InvalidOperationException($"{student.FirstName} {student.LastName} için staj günü hesaplanamadı.");
+
+                SetCellText(sheetData, $"J{row}", internshipDays.Value.ToString(CultureInfo.InvariantCulture));
+                SetCellText(sheetData, $"K{row}", "");
+                SetCellText(sheetData, $"L{row}", profile.Workplace?.Abroad?.Trim() ?? "");
+
+                string workplace = string.Join(", ", new[]
+                    { profile.Workplace?.Name?.Trim(), profile.Workplace?.Address?.Trim() }
+                    .Where(value => !string.IsNullOrWhiteSpace(value)));
+                SetCellText(sheetData, $"M{row}", workplace);
             }
 
             worksheetPart.Worksheet!.Save();

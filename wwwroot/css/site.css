@@ -515,6 +515,30 @@ textarea:focus {
     gap: 12px;
 }
 
+.ek17-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 1rem 0;
+    padding: 1rem;
+    border: 1px solid var(--border-color, #d8dee8);
+    border-radius: 0.75rem;
+    background: var(--surface-muted, #f7f9fc);
+}
+
+.ek17-toolbar p {
+    margin: 0.25rem 0;
+}
+
+.ek17-toolbar .form-message {
+    display: block;
+}
+
+@media (max-width: 640px) {
+    .ek17-toolbar { align-items: stretch; flex-direction: column; }
+}
+
 .student-filter-fields label {
     flex: 1 1 220px;
     margin: 0;

@@ -269,8 +269,9 @@ function selectStudentTab(completed) {
     showCompletedStudents = completed;
     document.getElementById("ek17Form").hidden = !completed;
     document.querySelectorAll(".ek17-selection").forEach(cell => cell.hidden = !completed);
-    if (!completed) document.querySelectorAll("#ek17Form ~ .table-wrapper input[name='documentIds']")
+    if (!completed) document.querySelectorAll("input[name='documentIds'][form='ek17Form']")
         .forEach(input => input.checked = false);
+    updateEk17Selection();
     allStudentsTab.classList.toggle("active-tab", !completed);
     completedStudentsTab.classList.toggle("active-tab", completed);
     allStudentsTab.setAttribute("aria-pressed", String(!completed));
@@ -284,6 +285,29 @@ studentSearch?.addEventListener("input", filterRegisteredStudents);
 studentStatusFilter?.addEventListener("change", filterRegisteredStudents);
 allStudentsTab?.addEventListener("click", () => selectStudentTab(false));
 completedStudentsTab?.addEventListener("click", () => selectStudentTab(true));
+
+function updateEk17Selection(message = "") {
+    const selected = document.querySelectorAll("input[name='documentIds'][form='ek17Form']:checked").length;
+    const count = document.getElementById("ek17SelectionCount");
+    const button = document.getElementById("createEk17Button");
+    const status = document.getElementById("ek17SelectionMessage");
+    if (count) count.textContent = `${selected} öğrenci seçildi`;
+    if (button) button.disabled = selected === 0 || selected > 17;
+    if (status) status.textContent = message;
+}
+
+document.querySelectorAll("input[name='documentIds'][form='ek17Form']").forEach(input => {
+    input.addEventListener("change", event => {
+        const selected = document.querySelectorAll("input[name='documentIds'][form='ek17Form']:checked").length;
+        if (selected > 17) {
+            event.target.checked = false;
+            updateEk17Selection("Bir dosyada en fazla 17 öğrenci seçebilirsiniz.");
+            return;
+        }
+        updateEk17Selection();
+    });
+});
+updateEk17Selection();
 
 const fieldLabels = {
     FullName: "Ad soyad", IdentityNumber: "Kimlik no", Nationality: "Uyruk",
@@ -450,7 +474,7 @@ document.getElementById("ek17Form")?.addEventListener("submit", event => {
     const count = document.querySelectorAll("input[name='documentIds']:checked").length;
     if (count < 1 || count > 17) {
         event.preventDefault();
-        alert("Ek-17 için 1 ile 17 arasında öğrenci seçin.");
+        updateEk17Selection("Ek-17 için 1 ile 17 arasında öğrenci seçin.");
     }
 });
 

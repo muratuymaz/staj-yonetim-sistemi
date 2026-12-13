@@ -332,7 +332,7 @@ namespace StajYonetimSistemi.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("FaxNumber")
+                    b.Property<string>("FirstName")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FullName")
@@ -344,6 +344,9 @@ namespace StajYonetimSistemi.Data.Migrations
 
                     b.Property<string>("IdentityNumber")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastName")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Nationality")

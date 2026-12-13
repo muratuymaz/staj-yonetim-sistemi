@@ -120,7 +120,9 @@ namespace StajYonetimSistemi.Controllers
                 form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
                 return ErrorResponse(400, "Öğrenci bilgilerini kontrol edin.");
 
-            form.FullName = form.FullName.Trim();
+            form.FirstName = form.FirstName.Trim();
+            form.LastName = form.LastName.Trim();
+            form.FullName = $"{form.FirstName} {form.LastName}";
             form.StudentNumber = form.StudentNumber.Trim();
             form.IdentityNumber = form.IdentityNumber.Trim();
             form.Nationality = form.Nationality.Trim();
@@ -180,13 +182,14 @@ namespace StajYonetimSistemi.Controllers
                 return ErrorResponse(409, "Öğrenci no, kimlik no veya e-posta başka bir hesaba ait.");
 
             student.FullName = form.FullName;
+            student.FirstName = form.FirstName;
+            student.LastName = form.LastName;
             student.StudentNumber = form.StudentNumber;
             student.IdentityNumber = form.IdentityNumber;
             student.Nationality = form.Nationality;
             student.BirthDate = form.BirthDate;
             student.Address = form.Address;
             student.PhoneNumber = form.PhoneNumber;
-            student.FaxNumber = string.IsNullOrWhiteSpace(form.FaxNumber) ? null : form.FaxNumber.Trim();
             student.Department = form.Department;
             student.AcademicYear = form.AcademicYear;
             student.PreviousInternshipDays = form.PreviousInternshipDays;

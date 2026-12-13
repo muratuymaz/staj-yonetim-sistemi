@@ -120,7 +120,9 @@ public class Ek17Service
                 string identity = student.IdentityNumber;
                 if (string.Equals(student.Nationality, "Foreign", StringComparison.OrdinalIgnoreCase))
                     identity += " / Yabancı uyruklu";
-                // Ad ve soyad sütunlarını boş bırakarak mevcut bilgileri yazma
+                (string firstName, string lastName) = StudentProfileService.SplitFullName(student.FullName);
+                SetCellText(sheetData, $"C{row}", student.FirstName ?? firstName);
+                SetCellText(sheetData, $"D{row}", student.LastName ?? lastName);
                 SetCellText(sheetData, $"E{row}", identity);
                 SetCellText(sheetData, $"F{row}", FormatDate(student.BirthDate));
                 SetCellText(sheetData, $"G{row}", student.HealthAidStatus is >= 1 and <= 6

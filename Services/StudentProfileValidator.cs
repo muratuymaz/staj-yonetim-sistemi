@@ -47,7 +47,9 @@ public static class StudentProfileValidator
             form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
             return "Öğrenci bilgilerini kontrol edin.";
 
-        form.FullName = form.FullName.Trim();
+        form.FirstName = form.FirstName.Trim();
+        form.LastName = form.LastName.Trim();
+        form.FullName = $"{form.FirstName} {form.LastName}";
         form.StudentNumber = form.StudentNumber.Trim();
         form.IdentityNumber = form.IdentityNumber.Trim();
         form.Nationality = form.Nationality.Trim();

@@ -228,7 +228,9 @@ namespace StajYonetimSistemi.Controllers
                 form.BirthDate > DateTime.Today || form.HealthAidStatus is < 1 or > 6)
                 return BadRequest("Öğrenci bilgilerini kontrol edin.");
 
-            form.FullName = form.FullName.Trim();
+            form.FirstName = form.FirstName.Trim();
+            form.LastName = form.LastName.Trim();
+            form.FullName = $"{form.FirstName} {form.LastName}";
             form.StudentNumber = form.StudentNumber.Trim();
             form.IdentityNumber = form.IdentityNumber.Trim();
             form.Nationality = form.Nationality.Trim();
@@ -285,6 +287,8 @@ namespace StajYonetimSistemi.Controllers
             }
 
             student.FullName = form.FullName;
+            student.FirstName = form.FirstName;
+            student.LastName = form.LastName;
             student.StudentNumber = form.StudentNumber;
             student.IdentityNumber = form.IdentityNumber;
             student.Nationality = form.Nationality;
@@ -440,6 +444,8 @@ namespace StajYonetimSistemi.Controllers
             StudentProfileForm profile = new StudentProfileForm
             {
                 FullName = student.FullName,
+                FirstName = student.FirstName ?? StudentProfileService.SplitFullName(student.FullName).First,
+                LastName = student.LastName ?? StudentProfileService.SplitFullName(student.FullName).Last,
                 StudentNumber = student.StudentNumber,
                 IdentityNumber = student.IdentityNumber,
                 Nationality = student.Nationality,

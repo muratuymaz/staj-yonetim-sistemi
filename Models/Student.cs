@@ -43,6 +43,9 @@ public class Student : User
         }
     }
 
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+
     // Kimlik numarasını tutma
     public string IdentityNumber
     {
@@ -114,8 +117,6 @@ public class Student : User
     }
 
     // Öğrencinin isteğe bağlı faks numarasını tutma
-    public string? FaxNumber { get; set; }
-
     // Bölüm ve staj bilgilerini tutma
     public string Department
     {

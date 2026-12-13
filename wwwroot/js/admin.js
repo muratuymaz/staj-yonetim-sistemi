@@ -353,7 +353,7 @@ function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, 
 
 function fillAdminForm(profile) {
     const fields = {
-        FullName: profile.fullName, StudentNumber: profile.studentNumber,
+        FirstName: profile.firstName, LastName: profile.lastName, StudentNumber: profile.studentNumber,
         IdentityNumber: profile.identityNumber, Nationality: profile.nationality,
         BirthDate: profile.birthDate?.substring(0, 10), Address: profile.address,
         Department: profile.department, AcademicYear: profile.academicYear,

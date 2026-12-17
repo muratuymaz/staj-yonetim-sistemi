@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Google.Apis.Auth.OAuth2;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Models;
 using StajYonetimSistemi.Services;
@@ -35,37 +34,12 @@ builder.Services.AddScoped<DocumentFileValidator>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<StudentDocumentFileService>();
 // Belge okuyucularını ortak okuma servisine istek kapsamında sağlar.
-builder.Services.AddScoped<PdfDocumentReader>();
 builder.Services.AddScoped<WordDocumentReader>();
+builder.Services.AddScoped<PdfDocumentReader>();
 builder.Services.AddScoped<ImageDocumentReader>();
-// Document AI istemcisini uygulama boyunca yeniden kullanmak için tek örnek olarak oluşturma.
-builder.Services.AddSingleton(provider =>
-{
-    IConfiguration configuration = provider.GetRequiredService<IConfiguration>();
-    IWebHostEnvironment environment = provider.GetRequiredService<IWebHostEnvironment>();
-
-    string locationId = configuration["GoogleDocumentAi:LocationId"]
-        ?? throw new InvalidOperationException("GoogleDocumentAi:LocationId ayarı bulunamadı.");
-    string credentialsPath = configuration["GoogleDocumentAi:CredentialsPath"]
-        ?? throw new InvalidOperationException("GoogleDocumentAi:CredentialsPath ayarı bulunamadı.");
-    string fullCredentialsPath = Path.GetFullPath(credentialsPath, environment.ContentRootPath);
-
-    if (!File.Exists(fullCredentialsPath))
-    {
-        throw new FileNotFoundException("Google Document AI kimlik dosyası bulunamadı.", fullCredentialsPath);
-    }
-
-    // Bölgeye özel uç nokta, istemciyi işlemcinin bulunduğu Document AI konumuna yönlendirir.
-    return new Google.Cloud.DocumentAI.V1.DocumentProcessorServiceClientBuilder
-    {
-        // Kimlik bilgisini dosya yolunu istemciye vermek yerine açıkça yükleyip kullanır.
-        GoogleCredential = CredentialFactory
-            .FromFile<ServiceAccountCredential>(fullCredentialsPath)
-            .ToGoogleCredential(),
-        Endpoint = $"{locationId}-documentai.googleapis.com"
-    }.Build();
-});
-builder.Services.AddScoped<DocumentAiReaderService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<CloudVisionReaderService>();
+builder.Services.AddScoped<GoogleFormSubmissionService>();
 builder.Services.AddScoped<DocumentReaderService>();
 builder.Services.AddScoped<Ek16FieldExtractor>();
 builder.Services.AddScoped<DocumentFieldComparisonService>();

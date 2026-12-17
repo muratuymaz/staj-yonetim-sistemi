@@ -350,10 +350,10 @@ namespace StajYonetimSistemi.Controllers
                     await file.CopyToAsync(output, cancellationToken);
                 }
                 // Belge türüne uygun yerel okuyucuyu veya gerektiğinde OCR'ı asenkron çalıştırır.
-                string text = await documentReaderService.ReadTextAsync(
+                DocumentTextResult content = await documentReaderService.ReadAsync(
                     pendingPath,
                     cancellationToken);
-                if (string.IsNullOrWhiteSpace(text))
+                if (string.IsNullOrWhiteSpace(content.Text))
                     throw new InvalidDataException("Belgeden okunabilir metin alınamadı.");
 
                 DocumentReadResult extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
@@ -467,7 +467,7 @@ namespace StajYonetimSistemi.Controllers
             try
             {
                 // Onay sırasında dosyayı aynı ortak okuma akışından yeniden geçirir.
-                string text = await documentReaderService.ReadTextAsync(
+                DocumentTextResult content = await documentReaderService.ReadAsync(
                     pendingPath,
                     cancellationToken);
                 extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);

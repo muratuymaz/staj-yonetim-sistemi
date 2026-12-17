@@ -13,7 +13,8 @@
 - C# ve .NET 10
 - ASP.NET Core MVC
 - Entity Framework Core ve SQLite
-- DOCX okumak için Open XML, PDF okumak için PdfPig
+- DOCX okumak için Open XML, PDF ve görsellerden metin okumak için Google Cloud Vision
+- PDF sayfalarını görüntülemek için PDFtoImage, dosya kontrolleri için PdfPig ve SkiaSharp
 - HTML, CSS ve JavaScript
 
 ## Proje yapısı
@@ -54,9 +55,9 @@ Projede nesne yönelimli programlamanın dört temel prensibinden yararlanılmı
 
 ### Çok biçimlilik
 
-`PdfDocumentReader` ve `WordDocumentReader`, ortak `ReadText` işlemini kendi dosya türlerine göre uygular. PDF okuyucu metni PdfPig ile, Word okuyucu ise DOCX içeriğini Open XML ile okur.
+`PdfDocumentReader` ve `WordDocumentReader`, ortak `ReadText` işlemini kendi dosya türlerine göre uygular. Bunlar sınıf yapısındaki çok biçimliliğe örnektir; güncel yükleme akışında PDF metni için `PdfDocumentReader` kullanılmaz.
 
-`Services/DocumentReaderService.cs`, dosya uzantısına göre uygun okuyucuyu seçer ve `ReadText` işlemini ortak `DocumentReader` türü üzerinden çağırır. Bu servis, `Controllers/StudentController.cs` içinde yüklenen belgenin metnini okumak için kullanılır.
+`Services/DocumentReaderService.cs`, yüklenen DOCX dosyalarını Word okuyucusuna, PDF ve görselleri ise Cloud Vision okuyucusuna yönlendirir. Bu servis `Controllers/StudentController.cs` içindeki belge yükleme işleminde kullanılır. Vision akışı, bu iki okuyucuyu ortak `DocumentReader` türü üzerinden çağırmamaktadır.
 
 ## Kurulum ve çalıştırma
 
@@ -91,6 +92,8 @@ Bilgisayarınızda **.NET 10 SDK** kurulu olmalıdır. Komutları projenin `.csp
 5. Terminalde gösterilen yerel adresi tarayıcıda açın.
 
 SQLite veritabanı her geliştiricinin bilgisayarında yerel olarak oluşur.
+
+PDF ve görsellerin okunması için Cloud Vision API erişimi ve yerel Google hizmet hesabı kimlik dosyası gerekir. Dosyanın yolu `GoogleCloudVision:CredentialsPath` ayarıyla belirtilir; kimlik dosyası Git'e eklenmez.
 
 ## Test kullanıcıları
 

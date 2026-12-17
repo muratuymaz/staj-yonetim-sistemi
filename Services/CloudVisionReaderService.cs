@@ -155,16 +155,17 @@ public class CloudVisionReaderService
     // PDF sayfasını PNG görseline çevirme
     private static byte[] RenderPdfPage(byte[] fileBytes, int page)
     {
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        // PDF görüntüleme kütüphanesi yalnızca Windows, Linux ve macOS'ta çalışır
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            throw new PlatformNotSupportedException("PDF okuma bu işletim sisteminde desteklenmiyor.");
+            PDFtoImage.RenderOptions options = new PDFtoImage.RenderOptions(
+                Width: PdfRenderWidth, WithAspectRatio: true, WithAnnotations: true);
+            using SKBitmap bitmap = PDFtoImage.Conversion.ToImage(fileBytes, page, options: options);
+            using SKData png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            return png.ToArray();
         }
 
-        PDFtoImage.RenderOptions options = new PDFtoImage.RenderOptions(
-            Width: PdfRenderWidth, WithAspectRatio: true, WithAnnotations: true);
-        using SKBitmap bitmap = PDFtoImage.Conversion.ToImage(fileBytes, page, options: options);
-        using SKData png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-        return png.ToArray();
+        throw new PlatformNotSupportedException("PDF okuma bu işletim sisteminde desteklenmiyor.");
     }
 
     // OCR metnini birleştirme ve kelimeleri konumlarına göre satırlara ayırma

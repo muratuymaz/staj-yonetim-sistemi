@@ -96,9 +96,9 @@ public static class Ek16TableReader
             return null;
         }
 
-        List<TableLine> horizontalLines = FindHorizontalLines(image);
-        List<TableLine> verticalLines = FindVerticalLines(image);
         List<OcrWord> words = OcrWord.ReadWords(annotation.Pages[0]);
+        List<TableLine> horizontalLines = RemoveLinesThroughText(FindHorizontalLines(image), words);
+        List<TableLine> verticalLines = FindVerticalLines(image);
         List<TableCell> cells = PlaceWordsInCells(words, horizontalLines, verticalLines);
         foreach (TableCell cell in cells)
         {
@@ -164,6 +164,32 @@ public static class Ek16TableReader
         return lines;
     }
 
+    // Yazının içinden geçen yatay "çizgileri" eleme
+    // Büyük puntolu yazıda harflerin alt çıkıntıları yan yana gelince çizgi gibi görünebilir, gerçek tablo çizgisi yazının üstünden geçmez
+    private static List<TableLine> RemoveLinesThroughText(List<TableLine> lines, List<OcrWord> words)
+    {
+        List<TableLine> tableLines = new List<TableLine>();
+        foreach (TableLine line in lines)
+        {
+            int coveredLength = 0;
+            foreach (OcrWord word in words)
+            {
+                bool crossesWord = line.Position > word.Top && line.Position < word.Bottom;
+                int overlap = Math.Min(line.End, word.Right) - Math.Max(line.Start, word.Left);
+                if (crossesWord && overlap > 0)
+                {
+                    coveredLength += overlap;
+                }
+            }
+
+            if (coveredLength * 2 < line.End - line.Start)
+            {
+                tableLines.Add(line);
+            }
+        }
+        return tableLines;
+    }
+
     // Her sütunda sayfa yüksekliğinin yaklaşık %1'inden uzun koyu çizgileri bulma
     private static List<TableLine> FindVerticalLines(SKBitmap image)
     {
@@ -210,6 +236,9 @@ public static class Ek16TableReader
         {
             int centerX = (word.Left + word.Right) / 2;
 
+            // İki yana yaslı metinde satır sonundaki kelime sağdaki hücre çizgisine birkaç piksel değebilir
+            int touch = 4;
+
             TableLine? top = null;
             TableLine? bottom = null;
             foreach (TableLine line in horizontalLines)
@@ -247,7 +276,7 @@ public static class Ek16TableReader
                 {
                     left = line;
                 }
-                if (line.Position > word.Right && (right == null || line.Position < right.Position))
+                if (line.Position > word.Right - touch && (right == null || line.Position < right.Position))
                 {
                     right = line;
                 }
@@ -283,17 +312,29 @@ public static class Ek16TableReader
     // Hücredeki kelimeleri satır satır, soldan sağa birleştirme
     private static string ReadCellText(TableCell cell)
     {
-        List<string> parts = new List<string>();
+        string value = "";
         foreach (List<OcrWord> row in OcrWord.GroupIntoRows(cell.Words, 4))
         {
-            foreach (OcrWord word in row.OrderBy(item => item.Left))
+            List<OcrWord> words = row.OrderBy(item => item.Left).ToList();
+            for (int index = 0; index < words.Count; index++)
             {
-                parts.Add(word.Text);
+                if (value == "")
+                {
+                    value = words[index].Text;
+                }
+                else if (index == 0 && IsSplitAddress(value, words[index].Text))
+                {
+                    // Önceki satır bir e-posta/web adresinin ortasında bittiyse boşluksuz devam etme
+                    value += words[index].Text;
+                }
+                else
+                {
+                    value += " " + words[index].Text;
+                }
             }
         }
 
         // E-posta ve web adreslerinde OCR'ın "@" ve "." çevresine koyduğu boşlukları silme
-        string value = string.Join(" ", parts);
         value = Regex.Replace(value, @"\s*([@.])\s*", "$1");
         return value.Trim();
     }
@@ -364,6 +405,19 @@ public static class Ek16TableReader
         return string.Join(Environment.NewLine, output);
     }
 
+    // Satır sonu bir e-posta ya da web adresinin ortası mı (ör. "info@firma.c" + "om")
+    // Sonraki satır küçük harfle başlamalı, böylece "Mah." + "Atatürk" gibi normal kelimeler birleşmez
+    private static bool IsSplitAddress(string textSoFar, string nextWord)
+    {
+        if (nextWord.Length == 0 || !char.IsLower(nextWord[0]))
+            return false;
+
+        string lastWord = textSoFar.Substring(textSoFar.LastIndexOf(' ') + 1);
+        return lastWord.Contains('@') ||
+               lastWord.StartsWith("www", StringComparison.OrdinalIgnoreCase) ||
+               Regex.IsMatch(lastWord, @"\.\p{Ll}+$");
+    }
+
     // Başlığı büyük harfe çevirip tire ve eğik çizgi çevresindeki boşlukları silme
     // OCR'ın "Â" harfini "Å" okumasını ve sondaki noktayı (ör. "FAX NO.") düzeltme
     private static string NormalizeLabel(string text)
@@ -377,6 +431,11 @@ public static class Ek16TableReader
     // Öğrenci bölümündeki başlığı tanıma
     private static string? FindStudentLabel(string label)
     {
+        // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesi yeterli
+        if (label.Contains("E-POSTA") && label.Contains("TELEFON"))
+        {
+            return "E-POSTA ADRESİ/TELEFON NO";
+        }
         if (label.Contains("KİMLİK NO") && label.Contains("UYRUĞU"))
         {
             return "T.C. KİMLİK NO/UYRUĞU";

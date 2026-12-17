@@ -1,15 +1,22 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.EntityFrameworkCore;
-using System.Globalization;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Models;
 
 namespace StajYonetimSistemi.Services;
 
-// Ek-17 Excel şablonundan belge hazırlama
+// Tamamlanan başvurulardan Ek-17 staj başvuru listesini Excel olarak hazırlama
 public class Ek17Service
 {
+    // Şablonda öğrenci satırları 6. satırdan başlar ve 17 satır yer vardır
+    private const int FirstStudentRow = 6;
+    private const int MaxStudentCount = 17;
+
+    private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
+
     private readonly IWebHostEnvironment environment;
     private readonly StajDbContext database;
 
@@ -19,154 +26,284 @@ public class Ek17Service
         this.database = database;
     }
 
-    // Şablonun bir kopyasını bellek üzerinde oluşturma
-    public async Task<byte[]> CreateAsync(CancellationToken cancellationToken = default)
+    // Seçilen tamamlanmış belgelerle Ek-17 dosyasını oluşturma
+    public async Task<byte[]> CreateAsync(List<int> documentIds, CancellationToken cancellationToken = default)
     {
-        string templatePath = Path.Combine(environment.ContentRootPath, "Templates", "Ek17.xlsx");
+        CheckSelection(documentIds);
 
-        if (File.Exists(templatePath) == false)
-        {
-            throw new FileNotFoundException("Ek-17 Excel şablonu bulunamadı.", templatePath);
-        }
+        List<Document> documents = await LoadCompletedDocumentsAsync(documentIds, cancellationToken);
+        await CheckLatestDocumentsAsync(documents, cancellationToken);
+        List<Student> students = await LoadStudentsAsync(documents, cancellationToken);
 
-        byte[] templateBytes = await File.ReadAllBytesAsync(templatePath, cancellationToken);
-
-        // Şablonun Excel dosyası olarak açılabildiğini kontrol etme
-        using (MemoryStream templateStream = new MemoryStream(templateBytes))
-        using (SpreadsheetDocument document = SpreadsheetDocument.Open(templateStream, false))
-        {
-            if (document.WorkbookPart?.Workbook == null)
-            {
-                throw new InvalidDataException("Ek-17 Excel şablonu geçersiz.");
-            }
-        }
-
-        return templateBytes;
-    }
-
-    // Seçilen tamamlanmış belgelerin bilgileriyle Ek-17 listesini hazırlama
-    public async Task<byte[]> CreateAsync(
-        IReadOnlyCollection<int> documentIds,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(documentIds);
-        // Seçimdeki boş veya tekrarlanan belge kimliklerini kontrol etme
-        int[] selectedIds = documentIds.Distinct().ToArray();
-        if (selectedIds.Length == 0 || selectedIds.Length != documentIds.Count)
-            throw new ArgumentException("En az bir belge seçin ve aynı belgeyi tekrar seçmeyin.", nameof(documentIds));
-
-        // Şablondaki öğrenci satırları 6 ile 22 arasındadır
-        if (selectedIds.Length > 17)
-            throw new ArgumentException("Bir Ek-17 dosyası için en fazla 17 belge seçilebilir.", nameof(documentIds));
-
-        // Seçilen belgeleri okuyup tamamlanma durumlarını kontrol etme
-        List<Document> documents = await database.Documents.AsNoTracking()
-            .Where(document => selectedIds.Contains(document.Id))
-            .ToListAsync(cancellationToken);
-        if (documents.Count != selectedIds.Length || documents.Any(document => document.Status != DocumentStatus.Completed))
-            throw new InvalidOperationException("Yalnızca mevcut ve tamamlanmış belgeler için Ek-17 oluşturulabilir.");
-
-        int[] studentIds = documents.Select(document => document.StudentId).ToArray();
-        if (studentIds.Distinct().Count() != studentIds.Length)
-            throw new InvalidOperationException("Her öğrenci için yalnızca bir belge seçilebilir.");
-
-        // Aynı öğrenciye ait belgeleri tarihe ve kimliğe göre sıralayıp son kaydı belirleme
-        List<Document> studentDocuments = await database.Documents.AsNoTracking()
-            .Where(document => studentIds.Contains(document.StudentId))
-            .OrderByDescending(document => document.UploadedAt)
-            .ThenByDescending(document => document.Id)
-            .ToListAsync(cancellationToken);
-        if (documents.Any(document => studentDocuments.First(item => item.StudentId == document.StudentId).Id != document.Id))
-            throw new InvalidOperationException("Yalnızca öğrencinin son belgesi için Ek-17 oluşturulabilir.");
-
-        List<Student> students = await database.Students.AsNoTracking()
-            .Where(student => studentIds.Contains(student.Id))
-            .ToListAsync(cancellationToken);
-        if (students.Count != studentIds.Length)
-            throw new InvalidOperationException("Seçilen belgelere ait öğrenci bilgileri bulunamadı.");
-
-        InternshipDayCalculator dayCalculator = new();
-        // Şablonu değiştirmeden düzenlenebilir bir kopyasını bellek üzerinde hazırlama
-        byte[] templateBytes = await CreateAsync(cancellationToken);
+        // Şablonun kopyasını bellekte açıp üzerine yazma, şablon dosyası değişmez
+        byte[] templateBytes = await ReadTemplateAsync(cancellationToken);
         using MemoryStream output = new MemoryStream();
-        await output.WriteAsync(templateBytes, cancellationToken);
+        output.Write(templateBytes, 0, templateBytes.Length);
         output.Position = 0;
 
-        // Excel kopyasını düzenlemek için açma ve işlem sonunda kapatma
         using (SpreadsheetDocument workbook = SpreadsheetDocument.Open(output, true))
         {
-            WorkbookPart workbookPart = workbook.WorkbookPart
-                ?? throw new InvalidDataException("Ek-17 çalışma kitabı bulunamadı.");
-            Sheet firstSheet = workbookPart.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault()
-                ?? throw new InvalidDataException("Ek-17 çalışma sayfası bulunamadı.");
-            string sheetId = firstSheet.Id?.Value
-                ?? throw new InvalidDataException("Ek-17 çalışma sayfası bağlantısı bulunamadı.");
-            WorksheetPart worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheetId);
-            SheetData sheetData = worksheetPart.Worksheet?.GetFirstChild<SheetData>()
-                ?? throw new InvalidDataException("Ek-17 tablosu bulunamadı.");
+            WorksheetPart worksheetPart = GetFirstWorksheet(workbook);
+            SheetData sheetData = GetSheetData(worksheetPart);
 
-            // Belgeleri seçim sırasına göre Excel satırlarıyla eşleştirme
-            for (int index = 0; index < selectedIds.Length; index++)
+            // Belgeleri admin'in seçtiği sırayla satırlara yazma
+            for (int index = 0; index < documentIds.Count; index++)
             {
-                Document document = documents.Single(item => item.Id == selectedIds[index]);
-                Student student = students.Single(item => item.Id == document.StudentId);
-                int row = index + 6;
-                StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, document);
-                StudentProfileService.LoadWorkplaceInformation(profile, document);
-
-                // Kimlik ve yabancı uyruk bilgisini şablondaki ortak sütuna yazma
-                string identity = student.IdentityNumber;
-                if (string.Equals(student.Nationality, "Foreign", StringComparison.OrdinalIgnoreCase))
-                    identity += " / Yabancı uyruklu";
-                SetCellText(sheetData, $"C{row}", student.FirstName ?? "");
-                SetCellText(sheetData, $"D{row}", student.LastName ?? "");
-                SetCellText(sheetData, $"E{row}", identity);
-                SetCellText(sheetData, $"F{row}", FormatDate(student.BirthDate));
-                SetCellText(sheetData, $"G{row}", student.HealthAidStatus is >= 1 and <= 6
-                    ? student.HealthAidStatus.ToString(CultureInfo.InvariantCulture) : "");
-                SetCellText(sheetData, $"H{row}", FormatDate(document.InternshipStartDate));
-                SetCellText(sheetData, $"I{row}", FormatDate(document.InternshipEndDate));
-                int? internshipDays = document.InternshipStartDate.HasValue &&
-                    document.InternshipEndDate.HasValue
-                    ? dayCalculator.Calculate(
-                        document.InternshipStartDate.Value,
-                        document.InternshipEndDate.Value,
-                        document.WeeklyWorkDays.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList())
-                    : null;
-                if (internshipDays == null)
-                    throw new InvalidOperationException($"{student.FirstName} {student.LastName} için staj günü hesaplanamadı.");
-
-                SetCellText(sheetData, $"J{row}", internshipDays.Value.ToString(CultureInfo.InvariantCulture));
-                SetCellText(sheetData, $"K{row}", "");
-                SetCellText(sheetData, $"L{row}", profile.Workplace?.Abroad?.Trim() ?? "");
-
-                string workplace = string.Join(", ", new[]
-                    { profile.Workplace?.Name?.Trim(), profile.Workplace?.Address?.Trim() }
-                    .Where(value => !string.IsNullOrWhiteSpace(value)));
-                SetCellText(sheetData, $"M{row}", workplace);
+                Document document = FindDocument(documents, documentIds[index]);
+                Student student = FindStudent(students, document.StudentId);
+                WriteStudentRow(sheetData, FirstStudentRow + index, student, document);
             }
 
+            WriteHeader(sheetData, students);
             worksheetPart.Worksheet!.Save();
         }
 
         return output.ToArray();
     }
 
-    // Tarihleri Excel şablonunda gün ay yıl biçiminde gösterme
-    private static string FormatDate(DateTime? value)
+    // Seçimin boş olmadığını, tekrar etmediğini ve şablona sığdığını kontrol etme
+    private static void CheckSelection(List<int> documentIds)
     {
-        return value.HasValue && value.Value != DateTime.MinValue
-            ? value.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
-            : "";
+        if (documentIds == null || documentIds.Count == 0)
+            throw new ArgumentException("En az bir belge seçin.");
+
+        if (documentIds.Distinct().Count() != documentIds.Count)
+            throw new ArgumentException("Aynı belgeyi birden fazla seçmeyin.");
+
+        if (documentIds.Count > MaxStudentCount)
+            throw new ArgumentException($"Bir Ek-17 dosyası için en fazla {MaxStudentCount} belge seçilebilir.");
     }
 
-    // Şablondaki hücrenin biçimini koruyarak metin değerini değiştirme
+    // Seçilen belgeleri okuma ve hepsinin tamamlanmış olduğunu kontrol etme
+    private async Task<List<Document>> LoadCompletedDocumentsAsync(List<int> documentIds, CancellationToken cancellationToken)
+    {
+        List<Document> documents = await database.Documents.AsNoTracking()
+            .Where(document => documentIds.Contains(document.Id))
+            .ToListAsync(cancellationToken);
+
+        if (documents.Count != documentIds.Count)
+            throw new InvalidOperationException("Seçilen belgelerden bazıları bulunamadı.");
+
+        foreach (Document document in documents)
+        {
+            if (document.Status != DocumentStatus.Completed)
+                throw new InvalidOperationException("Yalnızca tamamlanmış belgeler için Ek-17 oluşturulabilir.");
+        }
+
+        return documents;
+    }
+
+    // Her öğrenciden yalnızca bir belge seçildiğini ve bunun öğrencinin son belgesi olduğunu kontrol etme
+    private async Task CheckLatestDocumentsAsync(List<Document> documents, CancellationToken cancellationToken)
+    {
+        List<int> studentIds = new List<int>();
+        foreach (Document document in documents)
+        {
+            if (studentIds.Contains(document.StudentId))
+                throw new InvalidOperationException("Her öğrenci için yalnızca bir belge seçilebilir.");
+            studentIds.Add(document.StudentId);
+        }
+
+        foreach (Document document in documents)
+        {
+            Document? latestDocument = await database.Documents.AsNoTracking()
+                .Where(item => item.StudentId == document.StudentId)
+                .OrderByDescending(item => item.UploadedAt)
+                .ThenByDescending(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (latestDocument == null || latestDocument.Id != document.Id)
+                throw new InvalidOperationException("Yalnızca öğrencinin son belgesi için Ek-17 oluşturulabilir.");
+        }
+    }
+
+    // Belgelerin sahibi olan öğrencileri okuma
+    private async Task<List<Student>> LoadStudentsAsync(List<Document> documents, CancellationToken cancellationToken)
+    {
+        List<int> studentIds = new List<int>();
+        foreach (Document document in documents)
+        {
+            studentIds.Add(document.StudentId);
+        }
+
+        List<Student> students = await database.Students.AsNoTracking()
+            .Where(student => studentIds.Contains(student.Id))
+            .ToListAsync(cancellationToken);
+
+        if (students.Count != studentIds.Count)
+            throw new InvalidOperationException("Seçilen belgelere ait öğrenci bilgileri bulunamadı.");
+
+        return students;
+    }
+
+    // Templates klasöründeki Ek-17 şablonunu okuma
+    private async Task<byte[]> ReadTemplateAsync(CancellationToken cancellationToken)
+    {
+        string templatePath = Path.Combine(environment.ContentRootPath, "Templates", "Ek17.xlsx");
+        if (!File.Exists(templatePath))
+            throw new FileNotFoundException("Ek-17 Excel şablonu bulunamadı.", templatePath);
+
+        return await File.ReadAllBytesAsync(templatePath, cancellationToken);
+    }
+
+    // Çalışma kitabının ilk sayfasını bulma
+    private static WorksheetPart GetFirstWorksheet(SpreadsheetDocument workbook)
+    {
+        WorkbookPart? workbookPart = workbook.WorkbookPart;
+        Sheet? firstSheet = workbookPart?.Workbook?.Sheets?.Elements<Sheet>().FirstOrDefault();
+        if (workbookPart == null || firstSheet == null || firstSheet.Id?.Value == null)
+            throw new InvalidOperationException("Ek-17 şablonunda çalışma sayfası bulunamadı.");
+
+        return (WorksheetPart)workbookPart.GetPartById(firstSheet.Id.Value);
+    }
+
+    // Sayfadaki hücrelerin bulunduğu tabloyu alma
+    private static SheetData GetSheetData(WorksheetPart worksheetPart)
+    {
+        SheetData? sheetData = worksheetPart.Worksheet?.GetFirstChild<SheetData>();
+        if (sheetData == null)
+            throw new InvalidOperationException("Ek-17 şablonunda tablo bulunamadı.");
+
+        return sheetData;
+    }
+
+    // Seçim listesindeki kimliğe ait belgeyi bulma
+    private static Document FindDocument(List<Document> documents, int documentId)
+    {
+        foreach (Document document in documents)
+        {
+            if (document.Id == documentId)
+                return document;
+        }
+        throw new InvalidOperationException("Seçilen belge bulunamadı.");
+    }
+
+    // Belgenin sahibi olan öğrenciyi bulma
+    private static Student FindStudent(List<Student> students, int studentId)
+    {
+        foreach (Student student in students)
+        {
+            if (student.Id == studentId)
+                return student;
+        }
+        throw new InvalidOperationException("Belgenin öğrencisi bulunamadı.");
+    }
+
+    // Bir öğrencinin bilgilerini Ek-17'deki satırına yazma (C-M sütunları)
+    private static void WriteStudentRow(SheetData sheetData, int row, Student student, Document document)
+    {
+        StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, document);
+        StudentProfileService.LoadWorkplaceInformation(profile, document);
+
+        // Yabancı uyruklu öğrencide kimlik numarasının yanına uyruk bilgisini ekleme
+        string identity = student.IdentityNumber;
+        if (student.Nationality == "Foreign")
+        {
+            identity += " / Yabancı uyruklu";
+        }
+
+        string healthAid = "";
+        if (student.HealthAidStatus >= 1 && student.HealthAidStatus <= 6)
+        {
+            healthAid = student.HealthAidStatus.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // Stajda devam edilmeyen gün girilmediyse "Yok" yazma
+        string absentDays = document.AbsentDays;
+        if (string.IsNullOrWhiteSpace(absentDays))
+        {
+            absentDays = "Yok";
+        }
+
+        SetCellText(sheetData, $"C{row}", student.FirstName ?? "");
+        SetCellText(sheetData, $"D{row}", student.LastName ?? "");
+        SetCellText(sheetData, $"E{row}", identity);
+        SetCellText(sheetData, $"F{row}", FormatDate(student.BirthDate));
+        SetCellText(sheetData, $"G{row}", healthAid);
+        SetCellText(sheetData, $"H{row}", FormatDate(document.InternshipStartDate));
+        SetCellText(sheetData, $"I{row}", FormatDate(document.InternshipEndDate));
+        SetCellText(sheetData, $"J{row}", CalculateInternshipDays(student, document).ToString(CultureInfo.InvariantCulture));
+        SetCellText(sheetData, $"K{row}", absentDays);
+        SetCellText(sheetData, $"L{row}", (profile.Workplace?.Abroad ?? "").Trim());
+        SetCellText(sheetData, $"M{row}", JoinWorkplaceNameAndAddress(profile.Workplace));
+    }
+
+    // Seçilen haftalık günlere göre tatiller hariç staj gün sayısını hesaplama
+    private static int CalculateInternshipDays(Student student, Document document)
+    {
+        int? days = null;
+        if (document.InternshipStartDate != null && document.InternshipEndDate != null)
+        {
+            List<string> workDays = document.WeeklyWorkDays.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+            InternshipDayCalculator calculator = new InternshipDayCalculator();
+            days = calculator.Calculate(document.InternshipStartDate.Value, document.InternshipEndDate.Value, workDays);
+        }
+
+        if (days == null)
+            throw new InvalidOperationException($"{student.FirstName} {student.LastName} için staj günü hesaplanamadı.");
+
+        return days.Value;
+    }
+
+    // İşletme adını ve adresini "Ad, Adres" biçiminde birleştirme
+    private static string JoinWorkplaceNameAndAddress(WorkplaceInformation? workplace)
+    {
+        if (workplace == null)
+            return "";
+
+        List<string> parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(workplace.Name))
+            parts.Add(workplace.Name.Trim());
+        if (!string.IsNullOrWhiteSpace(workplace.Address))
+            parts.Add(workplace.Address.Trim());
+
+        return string.Join(", ", parts);
+    }
+
+    // Başlıktaki noktalı yerlere bölüm adını ve öğretim dönemini yazma
+    // Seçilen öğrenciler farklı bölüm veya dönemdeyse o kısmı şablondaki gibi boş bırakma
+    private static void WriteHeader(SheetData sheetData, List<Student> students)
+    {
+        List<string> departments = new List<string>();
+        List<string> academicYears = new List<string>();
+        foreach (Student student in students)
+        {
+            string department = (student.Department ?? "").Trim().ToUpper(TurkishCulture);
+            string academicYear = (student.AcademicYear ?? "").Trim().ToUpper(TurkishCulture);
+            if (!departments.Contains(department))
+                departments.Add(department);
+            if (!academicYears.Contains(academicYear))
+                academicYears.Add(academicYear);
+        }
+
+        // Şablonda "MÜHENDİSLİĞİ BÖLÜMÜ" yazılı olduğu için bölüm adının sonundaki "MÜHENDİSLİĞİ"ni atma
+        if (departments.Count == 1 && departments[0] != "")
+        {
+            string departmentName = Regex.Replace(departments[0], @"\s*MÜHENDİSLİĞİ\s*$", "");
+            SetCellText(sheetData, "B2", $"KOCAELİ ÜNİVERSİTESİ {departmentName} MÜHENDİSLİĞİ BÖLÜMÜ");
+        }
+
+        if (academicYears.Count == 1 && academicYears[0] != "")
+        {
+            SetCellText(sheetData, "B3", $"{academicYears[0]} EĞİTİM ÖĞRETİM DÖNEMİ STAJ BAŞVURU LİSTESİ");
+        }
+    }
+
+    // Tarihi gün.ay.yıl biçiminde yazma (Google Form da aynı biçimi kullanır)
+    public static string FormatDate(DateTime? value)
+    {
+        if (value == null || value.Value == DateTime.MinValue)
+            return "";
+
+        return value.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+    }
+
+    // Hücrenin biçimini koruyarak içine metin yazma
     private static void SetCellText(SheetData sheetData, string reference, string value)
     {
-        Cell? cell = sheetData.Descendants<Cell>()
-            .FirstOrDefault(item => item.CellReference?.Value == reference);
+        Cell? cell = sheetData.Descendants<Cell>().FirstOrDefault(item => item.CellReference?.Value == reference);
         if (cell == null)
-            throw new InvalidDataException($"Ek-17 şablonunda {reference} hücresi bulunamadı.");
+            throw new InvalidOperationException($"Ek-17 şablonunda {reference} hücresi bulunamadı.");
 
         cell.CellFormula = null;
         cell.CellValue = null;

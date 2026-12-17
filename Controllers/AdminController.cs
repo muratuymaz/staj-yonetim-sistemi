@@ -15,6 +15,7 @@ namespace StajYonetimSistemi.Controllers
         private readonly StudentDatasetImportService datasetImportService;
         private readonly DocumentFieldComparisonService comparisonService;
         private readonly Ek17Service ek17Service;
+        private readonly GoogleFormSubmissionService googleFormService;
         private readonly IWebHostEnvironment environment;
         private readonly ILogger<AdminController> logger;
 
@@ -23,6 +24,7 @@ namespace StajYonetimSistemi.Controllers
             StudentDatasetImportService datasetImportService,
             DocumentFieldComparisonService comparisonService,
             Ek17Service ek17Service,
+            GoogleFormSubmissionService googleFormService,
             IWebHostEnvironment environment,
             ILogger<AdminController> logger)
         {
@@ -30,6 +32,7 @@ namespace StajYonetimSistemi.Controllers
             this.datasetImportService = datasetImportService;
             this.comparisonService = comparisonService;
             this.ek17Service = ek17Service;
+            this.googleFormService = googleFormService;
             this.environment = environment;
             this.logger = logger;
         }
@@ -168,7 +171,9 @@ namespace StajYonetimSistemi.Controllers
                 documentRules,
                 canApproveProfile = profileIsReviewing && referenceMatches,
                 canRequestCorrection = profileIsReviewing && reference != null && !referenceMatches,
-                canComplete
+                canComplete,
+                googleFormSubmitted = document?.GoogleFormSubmitted ?? false,
+                absentDays = document?.AbsentDays ?? ""
             });
         }
 
@@ -389,7 +394,7 @@ namespace StajYonetimSistemi.Controllers
         // Onaylanan son belgeyi admin tarafından tamamlandı durumuna geçirme
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CompleteDocument(int documentId, CancellationToken cancellationToken)
+        public async Task<IActionResult> CompleteDocument(int documentId, string? absentDays, CancellationToken cancellationToken)
         {
             Document? document = await database.Documents.FindAsync(
                 new object[] { documentId }, cancellationToken);
@@ -424,9 +429,45 @@ namespace StajYonetimSistemi.Controllers
                 !AllFieldsMatch(comparisonService.Compare(readResult, CreateSavedForm(student, document))))
                 return BadRequest("Belge, öğrenci formu ve CSV referansı eşleşmeden tamamlanamaz.");
 
+            absentDays = string.IsNullOrWhiteSpace(absentDays) ? "Yok" : absentDays.Trim();
+            if (absentDays.Length > 200)
+                return BadRequest("Devam edilmeyen gün bilgisi en fazla 200 karakter olabilir.");
+
+            document.AbsentDays = absentDays;
             document.Status = DocumentStatus.Completed;
             await database.SaveChangesAsync(cancellationToken);
-            return Ok(new { message = "Belge tamamlandı olarak işaretlendi." });
+            return await SendCompletedDocument(document, student, cancellationToken);
+        }
+
+        // Başarısız veya eksik gönderimi yönetici isteğiyle tekrar deneme
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RetryGoogleForm(int documentId, CancellationToken cancellationToken)
+        {
+            Document? document = await database.Documents.FindAsync(new object[] { documentId }, cancellationToken);
+            if (document == null || document.Status != DocumentStatus.Completed)
+                return BadRequest("Yalnızca tamamlanan belgeler gönderilebilir.");
+            if (document.GoogleFormSubmitted)
+                return BadRequest("Bu belge için gönderim zaten kaydedilmiş.");
+            Student? student = await database.Students.FindAsync(new object[] { document.StudentId }, cancellationToken);
+            if (student == null) return NotFound();
+            return await SendCompletedDocument(document, student, cancellationToken);
+        }
+
+        private async Task<IActionResult> SendCompletedDocument(Document document, Student student, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await googleFormService.SendAsync(student, document, cancellationToken);
+                document.GoogleFormSubmitted = true;
+                await database.SaveChangesAsync(cancellationToken);
+                return Ok(new { message = "Belge tamamlandı ve Google Form'a gönderildi.", sent = true });
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception, "Google Form gönderimi doğrulanamadı. Belge: {DocumentId}", document.Id);
+                return Ok(new { message = "Belge tamamlandı; Google Form gönderimi doğrulanamadı. Tekrar denemeden önce form yanıtlarını kontrol edin.", sent = false });
+            }
         }
 
         private Task<Document?> LatestDocument(int studentId, CancellationToken cancellationToken)

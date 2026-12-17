@@ -463,6 +463,8 @@ async function showStudentDetails(studentId) {
             "Ek-16 belgesi ve öğrenci formu eşleşiyor.");
         renderDocumentRules(data.documentRules);
         completeAdminDocument.disabled = !data.canComplete;
+        document.getElementById("absentDays").value = data.absentDays || "Yok";
+        document.getElementById("retryGoogleForm").disabled = !data.documentId || data.documentStatus !== "Tamamlandı" || data.googleFormSubmitted;
         approveStudentProfile.disabled = !data.canApproveProfile;
         requestProfileCorrection.disabled = !data.canRequestCorrection;
         detailMessage.textContent = "";
@@ -535,11 +537,16 @@ async function runDocumentAction(button, url, confirmationMessage = "") {
     button.disabled = true;
     const data = new FormData();
     data.append("documentId", selectedDocumentId);
+    if (url === "/Admin/CompleteDocument") {
+        const absentDays = document.getElementById("absentDays").value.trim() || "Yok";
+        data.append("absentDays", absentDays);
+    }
     data.append("__RequestVerificationToken",
         adminStudentForm.querySelector("input[name='__RequestVerificationToken']").value);
 
     try {
-        await postAdminAction(url, data);
+        const result = await postAdminAction(url, data);
+        if (result.message) alert(result.message);
         location.reload();
     } catch (error) {
         detailMessage.textContent = error.message;
@@ -576,6 +583,11 @@ requestProfileCorrection?.addEventListener("click", () => {
 
 completeAdminDocument?.addEventListener("click", () => {
     runDocumentAction(completeAdminDocument, "/Admin/CompleteDocument");
+});
+
+document.getElementById("retryGoogleForm")?.addEventListener("click", () => {
+    runDocumentAction(document.getElementById("retryGoogleForm"), "/Admin/RetryGoogleForm",
+        "Tekrar göndermeden önce Google Form yanıtlarını kontrol ettiniz mi?");
 });
 
 deleteAdminDocument?.addEventListener("click", () => {

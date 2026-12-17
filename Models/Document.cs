@@ -11,6 +11,9 @@ public class Document
     private string googleFormUrl = "";
     private bool googleFormSubmitted;
 
+    // Stajda devam edilmeyen günleri tutma
+    public string AbsentDays { get; set; } = "";
+
     // Öğrencinin girdiği Google Form bağlantısını tutma
     public string GoogleFormUrl
     {

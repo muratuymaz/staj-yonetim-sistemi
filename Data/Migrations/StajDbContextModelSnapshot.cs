@@ -23,6 +23,10 @@ namespace StajYonetimSistemi.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AbsentDays")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("EngineerGraduationDepartment")
                         .HasColumnType("TEXT");
 

@@ -3,76 +3,78 @@ using StajYonetimSistemi.Models;
 
 namespace StajYonetimSistemi.Services;
 
-// Ek-16'dan okunan değerleri test formunun HTTP alanlarına hazırlama
+// Tamamlanan belge bilgilerini eşleştirilmiş Google Form'a gönderme
 public class GoogleFormSubmissionService
 {
-    private const string TestFormPath = "/forms/d/e/1FAIpQLScQHTCKKu5Vnz3mYPhPZ2HjqGAsqiU3M0Y71qDNJzZwzFwXHA/viewform";
+    private const string FormPath = "/forms/d/e/1FAIpQLScQHTCKKu5Vnz3mYPhPZ2HjqGAsqiU3M0Y71qDNJzZwzFwXHA/viewform";
+    private IHttpClientFactory httpClientFactory;
 
-    // Yalnızca soruları bilinen test formu için gönderim adresi oluşturma
-    public bool TryCreateRequest(string formUrl, DocumentReadResult document,
-        out HttpRequestMessage? request, out string message)
+    public GoogleFormSubmissionService(IHttpClientFactory httpClientFactory)
     {
-        request = null;
+        this.httpClientFactory = httpClientFactory;
+    }
 
-        if (!Uri.TryCreate(formUrl, UriKind.Absolute, out Uri? uri) ||
+    public async Task SendAsync(Student student, Document document, CancellationToken cancellationToken)
+    {
+        // Soruları yalnızca kendi formumuzla eşleştirdiğimiz için bağlantıyı doğrulama
+        if (Uri.TryCreate(document.GoogleFormUrl, UriKind.Absolute, out Uri? uri) == false ||
             uri.Scheme != Uri.UriSchemeHttps || uri.Host != "docs.google.com" ||
-            uri.Port != 443 || uri.UserInfo != "" || uri.AbsolutePath != TestFormPath)
+            uri.Port != 443 || uri.UserInfo != "" || uri.AbsolutePath != FormPath)
         {
-            message = "Yalnızca eşleştirilmiş test formunun bağlantısı kullanılabilir.";
-            return false;
+            throw new InvalidOperationException("Öğrenciye ait Google Form bağlantısı eşleştirilen form değil.");
         }
 
-        // Eksik alanlar tamamlanana kadar kısmi bilgileri gerçek forma göndermeme
-        if (string.IsNullOrWhiteSpace(document.FullName) ||
-            string.IsNullOrWhiteSpace(document.IdentityNumber) ||
-            string.IsNullOrWhiteSpace(document.StudentNumber) ||
-            document.BirthDate == null || document.InternshipStartDate == null ||
-            document.InternshipEndDate == null || document.InternshipDayCount == null)
+        StudentProfileForm profile = StudentProfileService.CreateSavedForm(student, document);
+        if (string.IsNullOrWhiteSpace(student.FirstName) || string.IsNullOrWhiteSpace(student.LastName) ||
+            string.IsNullOrWhiteSpace(student.IdentityNumber) || string.IsNullOrWhiteSpace(student.StudentNumber) ||
+            string.IsNullOrWhiteSpace(student.Email) || string.IsNullOrWhiteSpace(student.PhoneNumber) ||
+            student.BirthDate == default || document.InternshipStartDate == null || document.InternshipEndDate == null ||
+            profile.Workplace == null ||
+            string.IsNullOrWhiteSpace(profile.Workplace.Name) || string.IsNullOrWhiteSpace(profile.Workplace.Address) ||
+            string.IsNullOrWhiteSpace(profile.Workplace.Abroad))
         {
-            message = "Belgeden okunması gereken temel bilgiler eksik; gönderim hazırlanmadı.";
-            return false;
+            throw new InvalidOperationException("Google Form için gerekli öğrenci, staj veya işyeri bilgileri eksik.");
         }
 
-        // Bu istek yalnızca hazırlanır; eksik alanlar tamamlanmadan gönderilmez.
-        string submitUrl = "https://docs.google.com" + TestFormPath.Replace("/viewform", "/formResponse");
-        request = new HttpRequestMessage(HttpMethod.Post, submitUrl);
-        request.Content = new FormUrlEncodedContent(CreateFields(document));
-        message = "İstek hazırlandı; işyeri ve yetkili alanları henüz eksik.";
-        return true;
-    }
+        InternshipDayCalculator calculator = new InternshipDayCalculator();
+        List<string> workDays = document.WeeklyWorkDays.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        int? dayCount = calculator.Calculate(document.InternshipStartDate.Value, document.InternshipEndDate.Value, workDays);
+        if (dayCount == null)
+        {
+            throw new InvalidOperationException("Staj günü hesaplanamadığı için Google Form gönderimi hazırlanamadı.");
+        }
 
-    // Desteklenen alanları formdaki soru kimlikleriyle eşleştirme
-    public Dictionary<string, string> CreateFields(DocumentReadResult document)
-    {
+        // Formdaki her soruyu karşılık gelen kayıt bilgisiyle eşleştirme, tarihler Ek-17 ile aynı biçimde yazılır
         Dictionary<string, string> fields = new Dictionary<string, string>();
-        fields.Add("entry.938730423", document.FullName);
-        fields.Add("entry.944463162", document.StudentNumber);
-        fields.Add("entry.1853753161", document.Department);
-        fields.Add("entry.393590196", document.IdentityNumber);
-        fields.Add("entry.452734116", document.Nationality);
-        fields.Add("entry.990995573", FormatDate(document.BirthDate));
-        fields.Add("entry.265056440", document.Address);
-        fields.Add("entry.238028935", document.PhoneNumber);
-        fields.Add("entry.167750806", document.Email);
-        fields.Add("entry.1409192640", document.AcademicYear);
-        fields.Add("entry.1978817506", FormatNumber(document.PreviousInternshipDays));
-        fields.Add("entry.1439932035", FormatNumber(document.HealthAidStatus));
-        fields.Add("entry.512176478", FormatDate(document.InternshipStartDate));
-        fields.Add("entry.241120399", FormatDate(document.InternshipEndDate));
-        fields.Add("entry.2118393914", FormatNumber(document.InternshipDayCount));
-        fields.Add("entry.1746429014", FormatNumber(document.EngineerCount));
-        return fields;
-    }
+        fields.Add("entry.1878770545", student.FirstName);
+        fields.Add("entry.1542391826", student.LastName);
+        fields.Add("entry.393590196", student.IdentityNumber);
+        fields.Add("entry.452734116", student.Nationality);
+        fields.Add("entry.990995573", Ek17Service.FormatDate(student.BirthDate));
+        fields.Add("entry.944463162", student.StudentNumber);
+        fields.Add("entry.1853753161", student.Department);
+        fields.Add("entry.167750806", student.Email);
+        fields.Add("entry.238028935", student.PhoneNumber);
+        fields.Add("entry.1409192640", student.AcademicYear);
+        fields.Add("entry.1439932035", student.HealthAidStatus.ToString(CultureInfo.InvariantCulture));
+        fields.Add("entry.512176478", Ek17Service.FormatDate(document.InternshipStartDate.Value));
+        fields.Add("entry.241120399", Ek17Service.FormatDate(document.InternshipEndDate.Value));
+        fields.Add("entry.2118393914", dayCount.Value.ToString(CultureInfo.InvariantCulture));
+        fields.Add("entry.2100604837", string.IsNullOrWhiteSpace(document.AbsentDays) ? "Yok" : document.AbsentDays);
+        fields.Add("entry.128464702", profile.Workplace.Abroad);
+        fields.Add("entry.1086908780", profile.Workplace.Name);
+        fields.Add("entry.1327242059", profile.Workplace.Address);
 
-    private static string FormatDate(DateTime? date)
-    {
-        if (date == null) return "";
-        return date.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-    }
-
-    private static string FormatNumber(int? number)
-    {
-        if (number == null) return "";
-        return number.Value.ToString(CultureInfo.InvariantCulture);
+        using HttpClient client = httpClientFactory.CreateClient();
+        using FormUrlEncodedContent content = new FormUrlEncodedContent(fields);
+        using HttpResponseMessage response = await client.PostAsync(
+            "https://docs.google.com" + FormPath.Replace("/viewform", "/formResponse"), content, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        string result = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!result.Contains("Yanıtınız kaydedildi", StringComparison.OrdinalIgnoreCase) &&
+            !result.Contains("Your response has been recorded", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Google Form gönderim onayı doğrulanamadı. Yanıtlar bölümünü kontrol edin.");
+        }
     }
 }

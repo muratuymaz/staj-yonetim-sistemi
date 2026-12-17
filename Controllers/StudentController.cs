@@ -134,6 +134,11 @@ namespace StajYonetimSistemi.Controllers
             if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
                 return ErrorResponse(400, "Kimlik numarasını uyruk seçimine göre kontrol edin.");
 
+            // Telefon "+90 xxx xxx xx xx" ve adres sırası kontrolü (şartname 6.1)
+            string? formatError = StudentProfileValidator.ValidatePhoneAndAddress(form);
+            if (formatError != null)
+                return ErrorResponse(400, formatError);
+
             if (new EmailAddressAttribute().IsValid(form.Email) == false ||
                 form.PreviousInternshipDays < 0 ||
                 new[] { form.FullName, form.StudentNumber, form.IdentityNumber, form.Nationality,

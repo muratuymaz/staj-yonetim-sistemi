@@ -252,6 +252,11 @@ namespace StajYonetimSistemi.Controllers
             if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
                 return BadRequest("Kimlik numarasını uyruk seçimine göre kontrol edin.");
 
+            // Telefon "+90 xxx xxx xx xx" ve adres sırası kontrolü (şartname 6.1)
+            string? formatError = StudentProfileValidator.ValidatePhoneAndAddress(form);
+            if (formatError != null)
+                return BadRequest(formatError);
+
             if (!AcademicYearValidator.IsValid(form.AcademicYear))
                 return BadRequest("Öğretim yılı ve yarıyıl bilgisini kontrol edin.");
 

@@ -48,6 +48,25 @@ engineerCount.addEventListener("input", () => {
     }
 });
 
+// Uyarıyı sayfanın ortasında açılan pencerede gösterme
+function showPopup(message) {
+    document.getElementById("messageDialogText").textContent = message;
+    document.getElementById("messageDialog").showModal();
+}
+
+// Google Form bağlantısını sunucudaki kuralla aynı şekilde kontrol etme, boş bırakılabilir
+function isValidGoogleFormUrl(value) {
+    if (value === "") return true;
+    try {
+        const url = new URL(value);
+        const isGoogleForm = url.hostname === "docs.google.com" && url.pathname.startsWith("/forms/");
+        const isShortLink = url.hostname === "forms.gle" && url.pathname.length > 1;
+        return url.protocol === "https:" && (isGoogleForm || isShortLink);
+    } catch {
+        return false;
+    }
+}
+
 const comparisonLabels = {
     FullName: "Ad soyad", IdentityNumber: "Kimlik no", Nationality: "Uyruk",
     BirthDate: "Doğum tarihi", StudentNumber: "Öğrenci no", Department: "Bölüm",
@@ -144,7 +163,7 @@ async function loadSavedProfile() {
         const savedProfile = await response.json();
         const profile = savedProfile.profile;
 
-        // Son teslim tarihini kayıtlı staj bilgisi varsa gösterme
+        // Önerilen teslim tarihini kayıtlı staj bilgisi varsa gösterme
         document.getElementById("documentDeadlineDate").textContent = savedProfile.documentDeadline ?? "";
         document.getElementById("documentDeadline").hidden = !savedProfile.documentDeadline;
 
@@ -230,6 +249,13 @@ if (profileForm && profileFormMessage) {
         profileFormMessage.textContent = "";
         profileFormMessage.classList.remove("success-message");
 
+        // Geçersiz Google Form bağlantısında formu göndermeden pop-up uyarı gösterme
+        const googleFormUrl = profileForm.querySelector("[name='GoogleFormUrl']").value.trim();
+        if (!isValidGoogleFormUrl(googleFormUrl)) {
+            showPopup("Geçerli bir Google Form bağlantısı girin. Bağlantı https://docs.google.com/forms/... veya https://forms.gle/... biçiminde olmalıdır.");
+            return;
+        }
+
         if (!profileForm.checkValidity()) {
             profileForm.reportValidity();
             profileFormMessage.textContent = "Lütfen zorunlu alanları kontrol edin.";
@@ -276,8 +302,12 @@ if (profileForm && profileFormMessage) {
                 // Doğrulama hataları mevcut akışta düz metin olarak döner.
             }
 
+            // Sunucu bazı mesajları {"message": ...} yerine düz metin olarak döndürür
+            const message = typeof result === "string" ? result : result?.message;
+
             if (!response.ok) {
-                profileFormMessage.textContent = result?.message || responseBody || "Öğrenci bilgileri kaydedilemedi.";
+                profileFormMessage.textContent = message || responseBody || "Öğrenci bilgileri kaydedilemedi.";
+                if ((message || "").includes("Google Form")) showPopup(message);
                 return;
             }
 

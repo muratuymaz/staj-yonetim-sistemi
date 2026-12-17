@@ -65,14 +65,39 @@ namespace StajYonetimSistemi.Filters
 
             if (user.Role != requiredRole)
             {
-                // Giriş yapılmış ancak rol uygun değilse 403 döndürme
-                context.Result = new ContentResult
-                {
-                    StatusCode = 403,
-                    Content = "Bu sayfaya erişim yetkiniz yok.",
-                    ContentType = "text/plain; charset=utf-8"
-                };
+                RejectWrongRole(context);
             }
+        }
+
+        // Rolü uygun olmayan kullanıcıya 403 döndürüp giriş sayfasına yönlendirme
+        // Tek bir HTTP cevabı hem 403 hem yönlendirme olamadığı için yönlendirmeyi 403 sayfası yapar
+        private static void RejectWrongRole(AuthorizationFilterContext context)
+        {
+            string accept = context.HttpContext.Request.Headers.Accept.ToString();
+
+            // JavaScript isteklerine sayfa yerine JSON mesajı döndürme
+            if (accept.Contains("application/json"))
+            {
+                context.Result = new JsonResult(new { message = "Bu işlem için yetkiniz yok." })
+                {
+                    StatusCode = 403
+                };
+                return;
+            }
+
+            string loginUrl = "/?unauthorized=true";
+            context.Result = new ContentResult
+            {
+                StatusCode = 403,
+                ContentType = "text/html; charset=utf-8",
+                Content = "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\">" +
+                          $"<meta http-equiv=\"refresh\" content=\"3;url={loginUrl}\">" +
+                          "<title>Yetkisiz erişim</title><link rel=\"stylesheet\" href=\"/css/site.css\"></head>" +
+                          "<body><main class=\"panel-card\" style=\"max-width:480px;margin:80px auto;text-align:center\">" +
+                          "<h1>403 - Yetkisiz erişim</h1><p>Bu sayfaya erişim yetkiniz yok. " +
+                          "3 saniye içinde giriş sayfasına yönlendiriliyorsunuz.</p>" +
+                          $"<p><a href=\"{loginUrl}\">Giriş sayfasına git</a></p></main></body></html>"
+            };
         }
 
         private static void RedirectToLogin(AuthorizationFilterContext context)

@@ -42,7 +42,7 @@ public static class StudentProfileService
         });
     }
 
-    // Staj başlangıcından son teslim tarihini hesaplama
+    // Staj başlangıcından 30 gün önceki önerilen (en geç) teslim tarihini hesaplama
     public static DateTime? GetDocumentDeadline(DateTime internshipStartDate)
     {
         DateTime startDate = internshipStartDate.Date;
@@ -62,8 +62,12 @@ public static class StudentProfileService
         if (attemptedDay <= deadline.Value)
             return null;
 
+        // Önerilen teslim tarihi geçtiyse bugün teslim edilirse stajın en erken başlayabileceği tarihi önerme
         string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-        return $"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. Son teslim tarihi: {deadlineText}.";
+        string earliestStartText = attemptedDay.AddDays(DocumentSubmissionLeadDays).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        return $"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. " +
+               $"Önerilen teslim tarihi {deadlineText} idi. Bugün teslim ederseniz staj en erken {earliestStartText} tarihinde başlayabilir; " +
+               "staj tarihlerini bilgi formunda güncelleyin.";
     }
 
     public static StudentProfileForm CreateSavedForm(Student student, Document? document)

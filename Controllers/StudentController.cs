@@ -356,7 +356,7 @@ namespace StajYonetimSistemi.Controllers
                 if (string.IsNullOrWhiteSpace(content.Text))
                     throw new InvalidDataException("Belgeden okunabilir metin alınamadı.");
 
-                DocumentReadResult extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
+                DocumentReadResult extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
                 DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
@@ -470,7 +470,7 @@ namespace StajYonetimSistemi.Controllers
                 DocumentTextResult content = await documentReaderService.ReadAsync(
                     pendingPath,
                     cancellationToken);
-                extracted = ek16FieldExtractor.Extract(text, document?.Id ?? 0);
+                extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 comparisons = documentFieldComparisonService.Compare(extracted, form);
                 engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
             }

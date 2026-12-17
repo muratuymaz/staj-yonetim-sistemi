@@ -79,10 +79,8 @@ public sealed class DocumentFieldComparisonService
         DocumentReadResult document,
         WorkplaceInformation? workplace)
     {
-        string? authorizedPerson = workplace == null
-            ? null
-            : string.Join(" ", new[] { workplace.ContactName, workplace.ContactTitle }
-                .Where(value => !string.IsNullOrWhiteSpace(value)));
+        // Ek-16'da yetkili adı ve unvanı ayrı alanlardır.
+        string? authorizedPerson = workplace?.ContactName;
 
         return new List<FieldComparisonResult>
         {

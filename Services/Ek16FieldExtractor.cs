@@ -15,21 +15,111 @@ public sealed class Ek16FieldExtractor
         "E-POSTA ADRESİ / TELEFON NO", "E-POSTA ADRESİ/TELEFON NO",
         "İKAMETGÂH ADRESİ", "SAĞLIK YARDIM STATÜSÜ",
         "STAJ BAŞLAMA TARİHİ", "STAJ BİTİŞ TARİHİ", "STAJ GÜN SAYISI",
-        "STAJ YAPILAN YER", "İŞVEREN VEYA YETKİLİNİN", "TELEFON NO",
-        "FAX NO", "E-POSTA ADRESİ", "WEB ADRESİ", "HAFTA SONU",
-        "ÇALIŞAN SAYISI", "MÜHENDİS SAYISI", "ÜCRET ALIYOR"
+        "STAJ YAPILAN YERİN ADI", "STAJ YAPILAN YERİN", "STAJ YAPILAN YER",
+        "İŞVEREN VEYA YETKİLİNİN ADI SOYADI", "İŞVEREN VEYA YETKİLİNİN", "TELEFON NO",
+        "FAX NO", "FAKS NO", "E-POSTA ADRESİ", "WEB ADRESİ", "HAFTA SONU",
+        "ÇALIŞAN SAYISI", "MÜHENDİS SAYISI", "ÜCRET ALIYOR",
+        "YURTDIŞI STAJIMI", "YURT DIŞI STAJI", "HİZMET ALANI",
+        "ADRES BİLGİSİ", "GÖREV/UNVANI", "GÖREV UNVANI", "İMZA/KAŞE", "OCR ALAN SINIRI",
+        "ÖĞRENCİNİN ONAYI", "STAJ DANIŞMANI ONAYI"
     ];
+
+    // Boş bırakılıp bırakılmadığı kontrol edilen alanlar ve belgedeki başlıkları
+    // Alan adları karşılaştırma sonucundaki adlarla aynıdır
+    private static readonly Dictionary<string, string[]> StudentFields = new Dictionary<string, string[]>
+    {
+        { "IdentityNumber", new[] { "T.C. KİMLİK NO / UYRUĞU", "T.C. KİMLİK NO/UYRUĞU" } },
+        { "FullName", new[] { "ADI SOYADI" } },
+        { "BirthDate", new[] { "DOĞUM TARİHİ" } },
+        { "StudentNumber", new[] { "ÖĞRENCİ NUMARASI" } },
+        { "Department", new[] { "BÖLÜMÜ" } },
+        { "PreviousInternshipDays", new[] { "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI" } },
+        { "AcademicYear", new[] { "ÖĞRETİM YILI" } },
+        { "Email", new[] { "E-POSTA ADRESİ / TELEFON NO", "E-POSTA ADRESİ/TELEFON NO" } },
+        { "PhoneNumber", new[] { "E-POSTA ADRESİ / TELEFON NO", "E-POSTA ADRESİ/TELEFON NO" } },
+        { "Address", new[] { "İKAMETGÂH ADRESİ", "İKAMETGAH ADRESİ" } }
+    };
+
+    private static readonly Dictionary<string, string[]> WorkplaceFields = new Dictionary<string, string[]>
+    {
+        { "WorkplaceName", new[] { "STAJ YAPILAN YERİN ADI", "STAJ YAPILAN YERİN", "STAJ YAPILAN YER" } },
+        { "InternshipStartDate", new[] { "STAJ BAŞLAMA TARİHİ" } },
+        { "InternshipEndDate", new[] { "STAJ BİTİŞ TARİHİ" } },
+        { "InternshipDayCount", new[] { "STAJ GÜN SAYISI" } },
+        { "EmployerPhoneNumber", new[] { "TELEFON NO" } },
+        { "EmployerFaxNumber", new[] { "FAX NO", "FAKS NO" } },
+        { "EmployerEmail", new[] { "E-POSTA ADRESİ" } },
+        { "EmployerWebsite", new[] { "WEB ADRESİ" } },
+        { "EmployeeCount", new[] { "ÇALIŞAN SAYISI" } },
+        { "EngineerCount", new[] { "MÜHENDİS SAYISI" } },
+        { "WeekendWork", new[] { "HAFTA SONU" } },
+        { "ReceivesPay", new[] { "ÜCRET ALIYOR" } }
+    };
+
+    // İşveren veya yetkilinin bölümü, şartnameye göre tamamen dolu olmalı
+    private static readonly Dictionary<string, string[]> EmployerFields = new Dictionary<string, string[]>
+    {
+        { "EmployerOrAuthorizedPerson", new[] { "ADI SOYADI" } },
+        { "EmployerTitle", new[] { "GÖREV/UNVANI", "GÖREV UNVANI" } },
+        { "EmployerContactEmail", new[] { "E-POSTA ADRESİ" } },
+        { "EmployerContactPhone", new[] { "TELEFON NO" } }
+    };
+
+    // El yazısında rakamla karışan harfler ve karşılık gelen rakamlar
+    private static readonly Dictionary<char, char> DigitLookalikes = new Dictionary<char, char>
+    {
+        { 'O', '0' }, { 'o', '0' }, { 'D', '0' },
+        { 'I', '1' }, { 'l', '1' }, { '|', '1' },
+        { 'Z', '2' }, { 'z', '2' },
+        { 'S', '5' }, { 's', '5' },
+        { 'b', '6' }, { 'T', '7' }, { 'B', '8' },
+        { 'g', '9' }, { 'q', '9' }
+    };
+
+    // Sağlık yardımı seçeneklerinin başlangıcı (ör. "2- Anne-Baba"), adrese taşan metni ayırmak için
+    private const string HealthAidOptionPattern = @"\d\s*[-–]\s*(?:Sosyal|Genel|Anne|Bağ|Emekli|Herhangi)";
 
     // Kabul edilen tarih biçimlerini belirleme
     private static readonly string[] DateFormats =
         ["d.M.yyyy", "dd.MM.yyyy", "d/M/yyyy", "dd/MM/yyyy", "yyyy-MM-dd"];
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
 
+    // Okuyucunun döndürdüğü metni ve görüntü kontrollerini birlikte işleme
+    public DocumentReadResult Extract(DocumentTextResult content, int documentId)
+    {
+        DocumentReadResult result = Extract(content.Text, documentId, content.PositionedText,
+            content.HealthAidStatus, content.HealthAidImageChecked);
+
+        string normalizedText = content.PositionedText == null
+            ? NormalizeDocumentText(content.Text)
+            : PreparePositionedText(content.PositionedText);
+        result.EmptyFields = FindEmptyFields(normalizedText);
+
+        // Görüntüden yapılan onay ve imza/kaşe kontrollerini sonuca aktarma
+        if (content.Approval != null)
+        {
+            result.StudentApprovalAreaFilled = content.Approval.StudentApprovalFilled;
+            result.AdvisorApprovalAreaFilled = content.Approval.AdvisorApprovalFilled;
+            result.EmployerSignaturePresent = content.Approval.EmployerSignaturePresent;
+            result.EmployerStampPresent = content.Approval.EmployerStampPresent;
+        }
+
+        // DOCX'te konum bilgisi yoktur, onay kutularına metin üzerinden bakma
+        if (content.PositionedText == null)
+        {
+            ReadApprovalAreasFromText(normalizedText, result);
+        }
+        return result;
+    }
+
     // Ek-16 metnindeki bilgileri okuma
-    public DocumentReadResult Extract(string text, int documentId)
+    public DocumentReadResult Extract(string text, int documentId, string? positionedText = null, int? visualHealthAidStatus = null, bool healthAidImageChecked = false)
     {
         ArgumentNullException.ThrowIfNull(text);
-        string normalizedText = NormalizeDocumentText(text);
+        // OCR çıktısında alanları sayfadaki satır ve sütun sırasına göre okuma
+        string normalizedText = positionedText == null
+            ? NormalizeDocumentText(text)
+            : PreparePositionedText(positionedText);
 
         var result = new DocumentReadResult
         {
@@ -43,10 +133,10 @@ public sealed class Ek16FieldExtractor
             InternshipStartDate = ReadDate(normalizedText, "STAJ BAŞLAMA TARİHİ"),
             InternshipEndDate = ReadDate(normalizedText, "STAJ BİTİŞ TARİHİ"),
             EngineerCount = ReadInteger(normalizedText, "MÜHENDİS SAYISI"),
-            WorkplaceName = ReadWorkplaceValue(normalizedText, "STAJ YAPILAN YER"),
-            EmployerOrAuthorizedPerson = ReadWorkplaceValue(normalizedText, "İŞVEREN VEYA YETKİLİNİN"),
+            WorkplaceName = ReadWorkplaceValue(normalizedText, "STAJ YAPILAN YERİN ADI", "STAJ YAPILAN YERİN", "STAJ YAPILAN YER"),
+            EmployerOrAuthorizedPerson = ReadWorkplaceValue(normalizedText, "İŞVEREN VEYA YETKİLİNİN ADI SOYADI", "İŞVEREN VEYA YETKİLİNİN"),
             EmployerPhoneNumber = ReadWorkplaceValue(normalizedText, "TELEFON NO"),
-            EmployerFaxNumber = ReadWorkplaceValue(normalizedText, "FAX NO"),
+            EmployerFaxNumber = ReadWorkplaceValue(normalizedText, "FAX NO", "FAKS NO"),
             EmployerEmail = ReadWorkplaceValue(normalizedText, "E-POSTA ADRESİ"),
             EmployerWebsite = ReadWorkplaceValue(normalizedText, "WEB ADRESİ"),
             EmployeeCount = ReadWorkplaceInteger(normalizedText, "ÇALIŞAN SAYISI"),
@@ -58,7 +148,247 @@ public sealed class Ek16FieldExtractor
         ReadInternshipCounts(normalizedText, result);
         ReadContactDetails(normalizedText, result);
         ReadHealthAidStatus(normalizedText, result);
+
+        // Görüntüden okunan sağlık kutusu sonucunu metinden okunan sonucun yerine kullanma
+        if (healthAidImageChecked)
+        {
+            result.HealthAidStatus = visualHealthAidStatus;
+        }
+
+        // Görüntüden okunan belgede komşu satıra kayan bilgileri düzeltme
+        if (positionedText != null)
+        {
+            result.Address = RemoveHealthAidText(result.Address);
+            ReadMisalignedFields(positionedText, result);
+        }
         return result;
+    }
+
+    // Başlığı belgede bulunan ama değeri boş bırakılan alanları listeleme
+    // Başlığı hiç bulunamayan alanı "boş" değil "okunamadı" sayma
+    private static List<string> FindEmptyFields(string text)
+    {
+        List<string> emptyFields = new List<string>();
+        string studentText = StudentSection(text);
+        string workplaceText = SectionAfter(text, "STAJ YAPILAN YER");
+        string employerText = SectionAfter(text, "İŞVEREN VEYA YETKİLİNİN");
+
+        AddEmptyFields(studentText, StudentFields, emptyFields);
+        AddEmptyFields(workplaceText, WorkplaceFields, emptyFields);
+        if (employerText.Length > 0)
+        {
+            AddEmptyFields(employerText, EmployerFields, emptyFields);
+        }
+        return emptyFields;
+    }
+
+    private static void AddEmptyFields(string text, Dictionary<string, string[]> fields, List<string> emptyFields)
+    {
+        foreach (KeyValuePair<string, string[]> field in fields)
+        {
+            if (FindLabel(text, field.Value) != null && ReadValue(text, field.Value).Length == 0)
+            {
+                emptyFields.Add(field.Key);
+            }
+        }
+    }
+
+    // Başlıktan itibaren metnin geri kalanını alma, başlık yoksa boş döndürme
+    private static string SectionAfter(string text, string label)
+    {
+        int start = FindSectionStart(text, label);
+        return start >= 0 ? text[start..] : "";
+    }
+
+    // Öğrenci bölümünü alma, bölüm işyeri başlığına kadar sürer, başlık yoksa metnin tamamı alınır
+    private static string StudentSection(string text)
+    {
+        int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
+        return workplaceStart >= 0 ? text[..workplaceStart] : text;
+    }
+
+    // İşyeri bölümünü alma, öğrenci ve işyeri bölümlerindeki aynı başlıkların karışmasını önler
+    private static string WorkplaceSection(string text)
+    {
+        int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
+        return workplaceStart >= 0 ? text[workplaceStart..] : text;
+    }
+
+    // Bölüm başlığının metindeki yerini bulma, bulunamazsa -1 döndürme
+    private static int FindSectionStart(string text, string label)
+    {
+        Match match = Regex.Match(text, LabelPattern(label),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success ? match.Index : -1;
+    }
+
+    // DOCX'te öğrenci ve danışman onay kutularında etiketler dışında yazı olup olmadığını bulma
+    private static void ReadApprovalAreasFromText(string text, DocumentReadResult result)
+    {
+        Match studentStart = Regex.Match(text, @"arz\s+ederim", RegexOptions.IgnoreCase);
+        Match note = Regex.Match(text, @"ÖNEMLİ\s+NOT", RegexOptions.IgnoreCase);
+        if (!studentStart.Success || !note.Success || note.Index < studentStart.Index)
+            return;
+
+        // Öğrenci kutusu "Tarih: İmza:", danışman kutusu "Adı: Soyadı: Tarih: İmza:" içerir
+        string boxes = text[(studentStart.Index + studentStart.Length)..note.Index];
+        Match advisorStart = Regex.Match(boxes, @"(?<![\p{L}])Adı\s*:");
+        if (!advisorStart.Success)
+            return;
+
+        result.StudentApprovalAreaFilled = HasTextBesideLabels(boxes[..advisorStart.Index]);
+        result.AdvisorApprovalAreaFilled = HasTextBesideLabels(boxes[advisorStart.Index..]);
+    }
+
+    private static bool HasTextBesideLabels(string text)
+    {
+        string rest = Regex.Replace(text, @"(?<![\p{L}])(Tarih|[İi]mza|Adı|Soyadı)(?![\p{L}])", "");
+        return Regex.IsMatch(rest, @"[\p{L}\p{N}]");
+    }
+
+    // Komşu satırlara kayan öğrenci bilgilerini yalnızca öğrenci bölümünde arayıp düzeltme
+    private static void ReadMisalignedFields(string positionedText, DocumentReadResult result)
+    {
+        string[] lines = positionedText.Split('\n');
+        int workplaceLine = FindLine(lines, @"STAJ\s+YAPILAN\s+YER");
+
+        // Öğrenci bölümü işyeri başlığına kadar olan satırlardır
+        List<string> studentLines = new List<string>();
+        for (int index = 0; index < lines.Length; index++)
+        {
+            if (workplaceLine >= 0 && index >= workplaceLine)
+            {
+                break;
+            }
+            studentLines.Add(lines[index]);
+        }
+        string studentText = string.Join("\n", studentLines);
+
+        FixIdentityNumber(studentText, result);
+        FixDepartmentAndAcademicYear(result);
+        FixContactDetails(lines, workplaceLine, result);
+        FixSplitAddress(lines, result);
+    }
+
+    // Başlığı verilen kalıba uyan ilk satırın sırasını bulma, yoksa -1 döndürme
+    private static int FindLine(string[] lines, string pattern)
+    {
+        for (int index = 0; index < lines.Length; index++)
+        {
+            if (Regex.IsMatch(lines[index], pattern, RegexOptions.IgnoreCase))
+            {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    // Kimlik numarası okunamadıysa "T.C. KİMLİK NO/12345678901" biçimindeki satırdan okuma
+    private static void FixIdentityNumber(string studentText, DocumentReadResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.IdentityNumber))
+        {
+            return;
+        }
+
+        Match identity = Regex.Match(studentText,
+            @"T\s*\.?\s*C\s*\.?\s+KİMLİK\s+NO\s*/\s*(\d{11})\s*(Foreign|Yabancı|TC)?", RegexOptions.IgnoreCase);
+        if (!identity.Success)
+        {
+            return;
+        }
+
+        // 99 ile başlayan numara yabancı uyruklu öğrenciye aittir
+        string number = identity.Groups[1].Value;
+        string nationality = number.StartsWith("99") ? "Foreign" : "TC";
+        if (IdentityNumberValidator.IsValid(number, nationality))
+        {
+            result.IdentityNumber = number;
+            result.Nationality = nationality;
+        }
+    }
+
+    // Bölüm değerine karışan "UYRUĞU" kelimesini ve öğretim yılından sonraki fazlalıkları silme
+    private static void FixDepartmentAndAcademicYear(DocumentReadResult result)
+    {
+        if (!string.IsNullOrEmpty(result.Department))
+        {
+            result.Department = Regex.Replace(result.Department, @"\s+UYRUĞU\s*$", "", RegexOptions.IgnoreCase).Trim();
+        }
+
+        if (!string.IsNullOrEmpty(result.AcademicYear))
+        {
+            // Yalnızca "2025-2026 Bahar" kısmını alma
+            Match academicYear = Regex.Match(result.AcademicYear, @"^\d{4}\s*-\s*\d{4}\s+(Güz|Bahar|Yaz)\b", RegexOptions.IgnoreCase);
+            if (academicYear.Success)
+            {
+                result.AcademicYear = academicYear.Value;
+            }
+        }
+    }
+
+    // Öğrencinin iletişim satırının bir üstü ve bir altı dahil e-posta ve telefonu arama
+    private static void FixContactDetails(string[] lines, int workplaceLine, DocumentReadResult result)
+    {
+        int contactLine = FindLine(lines, @"E\s*-\s*POSTA\s+ADRESİ\s*/\s*TELEFON\s+NO");
+        if (contactLine < 0 || (workplaceLine >= 0 && contactLine >= workplaceLine))
+        {
+            return;
+        }
+
+        // İletişim satırının bir üstünden başlayarak üç satır alma
+        List<string> nearbyLines = new List<string>();
+        int firstLine = Math.Max(0, contactLine - 1);
+        for (int index = firstLine; index < firstLine + 3 && index < lines.Length; index++)
+        {
+            nearbyLines.Add(lines[index]);
+        }
+        string nearby = string.Join(" ", nearbyLines);
+
+        // Yalnızca tek bir e-posta veya telefon bulunursa hangisinin öğrenciye ait olduğundan emin olma
+        MatchCollection emails = Regex.Matches(nearby, @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
+        MatchCollection phones = Regex.Matches(nearby, @"(?<!\d)(?:\+?90\s*)?0?5\d[\d\s()/-]{8,15}(?!\d)");
+        if (emails.Count == 1)
+        {
+            result.Email = emails[0].Value;
+        }
+        if (phones.Count == 1)
+        {
+            result.PhoneNumber = phones[0].Value.Trim();
+        }
+    }
+
+    // Adres başlığı iki satırlı adresin arasına düşerse başlığın üstündeki ve altındaki parçaları birleştirme
+    private static void FixSplitAddress(string[] lines, DocumentReadResult result)
+    {
+        int addressLine = FindLine(lines, @"İKAMETG[ÂA]H\s+ADRESİ");
+        bool addressIsHealthAidText = Regex.IsMatch(result.Address ?? "", "^" + HealthAidOptionPattern, RegexOptions.IgnoreCase);
+        if (addressLine <= 0 || addressLine + 1 >= lines.Length || !addressIsHealthAidText)
+        {
+            return;
+        }
+
+        string before = lines[addressLine - 1].Split("OCR ALAN SINIRI")[0].Trim();
+        string after = lines[addressLine + 1].Split("OCR ALAN SINIRI")[0].Trim();
+
+        // Üst parça kapı numarası gibi bir rakam, alt parça ise il/ilçe gibi tek kelime olmalı
+        bool beforeLooksLikeAddress = Regex.IsMatch(before, @"\d") && !Regex.IsMatch(before, @"^\d\s*[-–]");
+        bool afterLooksLikeCity = Regex.IsMatch(after, @"^[\p{L}]+$") && after.Length > 2;
+        if (beforeLooksLikeAddress && afterLooksLikeCity)
+        {
+            result.Address = before + " " + after;
+        }
+        else
+        {
+            result.Address = "";
+        }
+    }
+
+    // Adresin sonuna taşan sağlık yardımı seçenek metnini (ör. "2- Anne-Baba ...") kesme
+    private static string RemoveHealthAidText(string? address)
+    {
+        string[] parts = Regex.Split(address ?? "", @"\s+" + HealthAidOptionPattern, RegexOptions.IgnoreCase);
+        return parts[0].Trim();
     }
 
     // Kimlik numarasını ve uyruk bilgisini okuma
@@ -118,17 +448,10 @@ public sealed class Ek16FieldExtractor
     }
 
     // İşaretlenen sağlık yardımı seçeneğini okuma
+    // Görsel okuyucunun da kullandığı kutu sembolü kontrolünü sağlık başlığından sonraki metne uygulama
     private static void ReadHealthAidStatus(string text, DocumentReadResult result)
     {
-        MatchCollection selectedOptions = Regex.Matches(
-            ReadValue(text, "SAĞLIK YARDIM STATÜSÜ"),
-            @"(?<!\d)([1-6])\s*[-.)]?\s*[☒☑✓✔]");
-
-        if (selectedOptions.Count == 1 &&
-            int.TryParse(selectedOptions[0].Groups[1].Value, out int status))
-        {
-            result.HealthAidStatus = status;
-        }
+        result.HealthAidStatus = HealthAidCheckboxDetector.DetectFromText(ReadValue(text, "SAĞLIK YARDIM STATÜSÜ"));
     }
 
     // Tarih bilgisini bilinen biçimlerden biriyle okuma
@@ -146,7 +469,7 @@ public sealed class Ek16FieldExtractor
     // Etiketin ardından gelen mühendis sayısını okuma
     private static int? ReadInteger(string text, params string[] labels)
     {
-        string value = ReadValue(text, labels);
+        string value = FixHandwrittenDigits(ReadValue(text, labels));
         Match match = Regex.Match(value, @"^\s*(\d+)\b");
 
         return match.Success &&
@@ -166,18 +489,43 @@ public sealed class Ek16FieldExtractor
     // Aynı başlıkların öğrenci ve işveren bölümlerinde karışmasını önleme
     private static string? ReadWorkplaceValue(string text, params string[] labels)
     {
-        Match workplaceLabel = Regex.Match(text, LabelPattern("STAJ YAPILAN YER"),
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        string workplaceText = workplaceLabel.Success ? text[workplaceLabel.Index..] : text;
-        return ReadOptionalValue(workplaceText, labels);
+        return ReadOptionalValue(WorkplaceSection(text), labels);
     }
 
+    // Sayı beklenen alanda el yazısı rakamın harf sanılmasını düzeltme (ör. 6 → "b")
+    // Yalnızca tek harfi veya rakam içeren kelimeyi düzeltme, "Sol" gibi kelimelere dokunmama
+    private static string FixHandwrittenDigits(string value)
+    {
+        string trimmed = value.Trim();
+        int space = trimmed.IndexOf(' ');
+        string firstWord = space < 0 ? trimmed : trimmed[..space];
+        string rest = space < 0 ? "" : trimmed[space..];
+        if (firstWord.Length == 0)
+            return value;
+
+        bool hasDigit = false;
+        foreach (char letter in firstWord)
+        {
+            if (char.IsDigit(letter))
+                hasDigit = true;
+            else if (!DigitLookalikes.ContainsKey(letter))
+                return value;
+        }
+        if (!hasDigit && firstWord.Length > 1)
+            return value;
+
+        string digits = "";
+        foreach (char letter in firstWord)
+        {
+            digits += char.IsDigit(letter) ? letter : DigitLookalikes[letter];
+        }
+        return digits + rest;
+    }
+
+    // İşyeri bölümündeki sayıyı okuma
     private static int? ReadWorkplaceInteger(string text, params string[] labels)
     {
-        Match workplaceLabel = Regex.Match(text, LabelPattern("STAJ YAPILAN YER"),
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        string workplaceText = workplaceLabel.Success ? text[workplaceLabel.Index..] : text;
-        return ReadInteger(workplaceText, labels);
+        return ReadInteger(WorkplaceSection(text), labels);
     }
 
     // E/H sorularındaki açıklama metninden seçilen cevabı ayırma
@@ -197,28 +545,31 @@ public sealed class Ek16FieldExtractor
         return Regex.Replace(normalized, @"TARİH\s+İ\b", "TARİHİ", RegexOptions.IgnoreCase);
     }
 
+    // Konumlu OCR metninde başlık ile değeri arasındaki "OCR ALAN SINIRI" işaretini kaldırma
+    private static string PreparePositionedText(string text)
+    {
+        string normalized = NormalizeDocumentText(text);
+        normalized = Regex.Replace(normalized, @"\bE\s*-\s*POSTA\b", "E-POSTA", RegexOptions.IgnoreCase);
+
+        // Uzun başlıklar önce işlenir, böylece "STAJ GÜN SAYISI" daha uzun başlığın parçası olarak eşleşmez
+        foreach (string label in Labels.OrderByDescending(item => item.Length))
+        {
+            if (label == "OCR ALAN SINIRI")
+            {
+                continue;
+            }
+
+            // "BAŞLIK (*) OCR ALAN SINIRI değer" → "BAŞLIK (*) değer", değerden sonraki sınırlar korunur
+            string pattern = $@"(?<![\p{{L}}])({LabelPattern(label)})(?![\p{{L}}])\s*(\(\s*\*\s*\))?\s*OCR ALAN SINIRI\s*";
+            normalized = Regex.Replace(normalized, pattern, "$1 $2 ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+        return normalized;
+    }
+
     // Başlıklar arasındaki değeri bulma
     private static string ReadValue(string text, params string[] labels)
     {
-        Match? selected = null;
-        foreach (string label in labels)
-        {
-            string prefix = "";
-            if (label == "STAJ GÜN SAYISI")
-            {
-                prefix = @"(?<!DAHA ÖNCE YAPTIĞI )";
-            }
-            Match match = Regex.Match(
-                text,
-                $@"{prefix}(?<![\p{{L}}]){LabelPattern(label)}(?![\p{{L}}])\s*[:：-]?\s*",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-            if (match.Success && (selected is null || match.Index < selected.Index))
-            {
-                selected = match;
-            }
-        }
-
+        Match? selected = FindLabel(text, labels);
         if (selected is null)
         {
             return "";
@@ -240,6 +591,32 @@ public sealed class Ek16FieldExtractor
         }
 
         return text[valueStart..valueEnd].Trim(' ', ':', '-', '–', '—', '.', '\t');
+    }
+
+    // Verilen başlıklardan metinde ilk geçenini bulma, hiçbiri yoksa null döndürme
+    private static Match? FindLabel(string text, params string[] labels)
+    {
+        Match? selected = null;
+        foreach (string label in labels)
+        {
+            string prefix = "";
+            if (label == "STAJ GÜN SAYISI")
+            {
+                prefix = @"(?<!DAHA ÖNCE YAPTIĞI )";
+            }
+            Match match = Regex.Match(
+                text,
+                $@"{prefix}(?<![\p{{L}}]){LabelPattern(label)}(?![\p{{L}}])\s*[:：-]?\s*",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+            if (match.Success && (selected is null || match.Index < selected.Index ||
+                (match.Index == selected.Index && match.Length > selected.Length)))
+            {
+                selected = match;
+            }
+        }
+
+        return selected;
     }
 
     // Başlıkları arama için uygun biçime getirme

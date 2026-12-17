@@ -1,63 +1,149 @@
-using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace StajYonetimSistemi.Services;
 
 // Belge okuyucularının ortak işlemini tanımlama
+// Her okuyucu kendi dosya türünü farklı yöntemle okur ama hepsi aynı ReadAsync metoduyla çağrılır
 public abstract class DocumentReader
 {
-    public abstract string ReadText(string filePath);
-}
+    // Okuyucunun okuyabildiği dosya uzantıları
+    public abstract string[] Extensions { get; }
 
-public class PdfDocumentReader : DocumentReader
-{
-    // PDF sayfalarındaki metinleri okuma
-    public override string ReadText(string filePath)
+    // Dosyayı okuyup metni ve görüntü kontrollerinin sonucunu döndürme
+    public abstract Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken);
+
+    // Okuyucunun verilen uzantıyı okuyup okuyamadığını kontrol etme
+    public bool CanRead(string extension)
     {
-        using PdfDocument document = PdfDocument.Open(filePath);
-
-        return string.Join(
-            Environment.NewLine,
-            document.GetPages()
-                .Select(page => ContentOrderTextExtractor.GetText(page)));
+        return Extensions.Contains(extension);
     }
 }
 
+// DOCX belgesini internete gönderilmeden yerelde Open XML ile okuma
 public class WordDocumentReader : DocumentReader
 {
-    // DOCX belgesindeki paragraf metinlerini okuma
-    public override string ReadText(string filePath)
+    public override string[] Extensions
     {
-        using WordprocessingDocument document =
-            WordprocessingDocument.Open(filePath, false);
+        get { return new[] { ".docx" }; }
+    }
 
-        var body = document.MainDocumentPart?.Document?.Body;
+    // DOCX metnini ve işveren imza hücresindeki resmi okuma
+    public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
+    {
+        // DOCX'te imza ancak eklenmiş bir resim olarak bulunabilir, kaşe imzadan ayırt edilemez
+        DocumentTextResult result = new DocumentTextResult
+        {
+            Text = ReadText(filePath),
+            Approval = new ApprovalAreaResult
+            {
+                EmployerSignaturePresent = HasSignatureImage(filePath)
+            }
+        };
+        return Task.FromResult(result);
+    }
 
+    // DOCX belgesindeki paragraf metinlerini okuma
+    private static string ReadText(string filePath)
+    {
+        using WordprocessingDocument document = WordprocessingDocument.Open(filePath, false);
+        Body? body = document.MainDocumentPart?.Document?.Body;
         if (body == null)
         {
-            return string.Empty;
+            return "";
         }
 
-        return string.Join(
-            Environment.NewLine,
-            body.Descendants<Paragraph>()
-                .Select(paragraph => string.Concat(
-                    paragraph.Descendants<Text>()
-                        .Select(text => text.Text)))
-                .Where(line => !string.IsNullOrWhiteSpace(line)));
+        List<string> lines = new List<string>();
+        foreach (Paragraph paragraph in body.Descendants<Paragraph>())
+        {
+            string line = string.Concat(paragraph.Descendants<Text>().Select(text => text.Text));
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                lines.Add(line);
+            }
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    // "İmza / Kaşe" yazan hücrede veya aynı satırdaki sonraki hücrelerde resim arama, hücre yoksa null döndürme
+    private static bool? HasSignatureImage(string filePath)
+    {
+        using WordprocessingDocument document = WordprocessingDocument.Open(filePath, false);
+        Body? body = document.MainDocumentPart?.Document?.Body;
+        if (body == null)
+        {
+            return null;
+        }
+
+        foreach (TableCell cell in body.Descendants<TableCell>())
+        {
+            string text = string.Concat(cell.Descendants<Text>().Select(item => item.Text));
+            if (!text.Contains("İmza") || !text.Contains("Kaşe"))
+            {
+                continue;
+            }
+
+            if (HasImage(cell))
+            {
+                return true;
+            }
+            foreach (TableCell next in cell.ElementsAfter().OfType<TableCell>())
+            {
+                if (HasImage(next))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return null;
+    }
+
+    // Hücrede resim olup olmadığını kontrol etme
+    private static bool HasImage(TableCell cell)
+    {
+        return cell.Descendants<Drawing>().Any() || cell.Descendants<Picture>().Any();
     }
 }
 
-// Görsel dosyalarını Document AI OCR servisine gönderir.
-public sealed class ImageDocumentReader(DocumentAiReaderService documentAiReader)
+// PDF belgesini sayfa sayfa görsele çevirip Cloud Vision ile okuma
+public class PdfDocumentReader : DocumentReader
 {
-    // JPG, JPEG veya PNG dosyasını OCR ile okuyup tanınan metni döndürür.
-    public Task<string> ReadTextAsync(
-        string filePath,
-        CancellationToken cancellationToken = default)
+    private readonly CloudVisionReaderService visionReader;
+
+    public PdfDocumentReader(CloudVisionReaderService visionReader)
     {
-        return documentAiReader.ReadTextAsync(filePath, cancellationToken);
+        this.visionReader = visionReader;
+    }
+
+    public override string[] Extensions
+    {
+        get { return new[] { ".pdf" }; }
+    }
+
+    public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
+    {
+        return visionReader.ReadPdfAsync(filePath, cancellationToken);
+    }
+}
+
+// JPG, JPEG veya PNG görselini Cloud Vision ile okuma
+public class ImageDocumentReader : DocumentReader
+{
+    private readonly CloudVisionReaderService visionReader;
+
+    public ImageDocumentReader(CloudVisionReaderService visionReader)
+    {
+        this.visionReader = visionReader;
+    }
+
+    public override string[] Extensions
+    {
+        get { return new[] { ".jpg", ".jpeg", ".png" }; }
+    }
+
+    public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
+    {
+        return visionReader.ReadImageAsync(filePath, cancellationToken);
     }
 }

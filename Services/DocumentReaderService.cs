@@ -1,77 +1,54 @@
 namespace StajYonetimSistemi.Services;
 
-// Dosya uzantısına göre uygun belge okuyucusunu seçer.
+// Dosya uzantısına göre uygun belge okuyucusunu seçme
 public sealed class DocumentReaderService
 {
-    private readonly PdfDocumentReader pdfReader;
-    private readonly WordDocumentReader wordReader;
-    private readonly ImageDocumentReader imageReader;
-    private readonly DocumentAiReaderService documentAiReader;
+    // Okuyucular ortak DocumentReader türünde tutulur, hangisinin çalışacağı uzantıya göre belirlenir
+    private readonly List<DocumentReader> readers;
 
     public DocumentReaderService(
-        PdfDocumentReader pdfReader,
         WordDocumentReader wordReader,
-        ImageDocumentReader imageReader,
-        DocumentAiReaderService documentAiReader)
+        PdfDocumentReader pdfReader,
+        ImageDocumentReader imageReader)
     {
-        this.pdfReader = pdfReader;
-        this.wordReader = wordReader;
-        this.imageReader = imageReader;
-        this.documentAiReader = documentAiReader;
+        readers = new List<DocumentReader> { wordReader, pdfReader, imageReader };
     }
 
-    // DOCX ve PDF'yi yerel okuyucularla okur; gerektiğinde OCR'a asenkron olarak geçer.
-    public async Task<string> ReadTextAsync(
+    // Dosyayı okuyabilen okuyucuyu bulup okuma (çok biçimlilik: her okuyucu ReadAsync'i kendi yöntemiyle uygular)
+    public async Task<DocumentTextResult> ReadAsync(
         string filePath,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         string extension = Path.GetExtension(filePath).ToLowerInvariant();
-
-        switch (extension)
+        foreach (DocumentReader reader in readers)
         {
-            case ".docx":
-                // DOCX metni mevcut yerel Word okuyucusuyla alınır.
-                return wordReader.ReadText(filePath);
-
-            case ".pdf":
-                // PDF'de önce yerel metin katmanını okumayı dener.
-                string pdfText = pdfReader.ReadText(filePath);
-
-                if (!string.IsNullOrWhiteSpace(pdfText))
-                {
-                    return pdfText;
-                }
-
-                // PDF metin katmanı boşsa taranmış belgeyi Document AI OCR'a gönderir.
-                return await documentAiReader.ReadTextAsync(filePath, cancellationToken);
-
-            case ".jpg":
-            case ".jpeg":
-            case ".png":
-                // Görsel dosyalarını OCR yapan görsel okuyucuya yönlendirir.
-                return await imageReader.ReadTextAsync(filePath, cancellationToken);
-
-            default:
-                throw new NotSupportedException(
-                    "Yalnızca DOCX, PDF, JPG, JPEG ve PNG belgeleri okunabilir.");
+            if (reader.CanRead(extension))
+            {
+                return await reader.ReadAsync(filePath, cancellationToken);
+            }
         }
-    }
-    /// Controller'lar asenkron metoda geçirilene kadar eski DOCX/PDF çağrılarını korur.
-    /// Bu geçiş metodu OCR çalıştırmaz.
-    public string ReadText(string filePath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        string extension = Path.GetExtension(filePath).ToLowerInvariant();
-
-        return extension switch
-        {
-            ".pdf" => pdfReader.ReadText(filePath),
-            ".docx" => wordReader.ReadText(filePath),
-            _ => throw new NotSupportedException(
-                "Mevcut senkron çağrı yalnızca DOCX ve PDF belgelerini okuyabilir.")
-        };
+        throw new NotSupportedException("Yalnızca DOCX, PDF, JPG, JPEG ve PNG belgeleri okunabilir.");
     }
+}
+
+// Okuyucunun döndürdüğü metin ve görüntü kontrollerinin sonuçlarını tutma
+public class DocumentTextResult
+{
+    // Belgedeki metnin tamamı
+    public string Text { get; set; } = "";
+
+    // Görüntüden okunan belgede tablo düzenine göre sıralanmış metin, DOCX'te null
+    public string? PositionedText { get; set; }
+
+    // Görüntüden okunan sağlık yardımı seçeneği (1-6)
+    public int? HealthAidStatus { get; set; }
+
+    // Sağlık kutusunun görüntüden kontrol edilip edilmediği
+    public bool HealthAidImageChecked { get; set; }
+
+    // Onay kutuları ve işveren imza/kaşe alanının kontrol sonucu
+    public ApprovalAreaResult? Approval { get; set; }
 }

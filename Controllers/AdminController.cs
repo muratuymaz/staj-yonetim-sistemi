@@ -396,6 +396,39 @@ namespace StajYonetimSistemi.Controllers
             return Ok(new { message = "Ek-16 belgesi silindi." });
         }
 
+        // Öğrencinin yüklediği Ek-16 dosyasını admin için açma
+        // PDF ve görseller tarayıcıda gösterilir, DOCX indirilir
+        [HttpGet]
+        public async Task<IActionResult> DocumentFile(int documentId, CancellationToken cancellationToken)
+        {
+            Document? document = await database.Documents.FindAsync(new object[] { documentId }, cancellationToken);
+            if (document == null || string.IsNullOrWhiteSpace(document.FilePath))
+                return NotFound("Belge dosyası bulunamadı.");
+
+            // Yalnızca belge klasöründeki dosyaları açma
+            string directory = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "Uploads", "Documents"));
+            string filePath = Path.GetFullPath(Path.Combine(environment.ContentRootPath,
+                document.FilePath.Replace('/', Path.DirectorySeparatorChar)));
+            if (!string.Equals(Path.GetDirectoryName(filePath), directory, StringComparison.OrdinalIgnoreCase) ||
+                !System.IO.File.Exists(filePath))
+                return NotFound("Belge dosyası bulunamadı.");
+
+            string extension = Path.GetExtension(filePath).ToLowerInvariant();
+            string contentType;
+            if (extension == ".pdf")
+                contentType = "application/pdf";
+            else if (extension == ".png")
+                contentType = "image/png";
+            else if (extension == ".jpg" || extension == ".jpeg")
+                contentType = "image/jpeg";
+            else
+                contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+            if (extension == ".docx")
+                return PhysicalFile(filePath, contentType, document.OriginalFileName ?? "ek16.docx");
+            return PhysicalFile(filePath, contentType);
+        }
+
         // Onaylanan son belgeyi admin tarafından tamamlandı durumuna geçirme
         [HttpPost]
         [ValidateAntiForgeryToken]

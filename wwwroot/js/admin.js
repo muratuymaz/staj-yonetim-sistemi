@@ -450,6 +450,11 @@ async function showStudentDetails(studentId) {
         document.getElementById("detailStudentName").textContent =
             data.profile.fullName || data.userName;
         selectedDocumentId = data.documentId;
+
+        // Yüklenen belge varsa dosyayı yeni sekmede açan bağlantıyı gösterme
+        const documentFileLink = document.getElementById("documentFileLink");
+        documentFileLink.hidden = !data.documentId;
+        documentFileLink.href = data.documentId ? `/Admin/DocumentFile?documentId=${data.documentId}` : "#";
         deleteAdminDocument.disabled = !data.documentId;
         fillAdminForm(data.profile);
         adminStudentForm.elements.namedItem("InternshipStartDate").required = !!data.documentId;

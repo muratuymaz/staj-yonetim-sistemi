@@ -254,6 +254,7 @@
             <summary>Ek-16 belgesi ve öğrenci formu</summary>
             <div class="document-report-content">
             <p id="documentComparisonSummary" role="status"></p>
+            <p><a id="documentFileLink" class="secondary-button" target="_blank" rel="noopener" hidden>Yüklenen Ek-16 belgesini aç</a></p>
             <button id="documentComparisonToggle" class="secondary-button" type="button" hidden>Tüm alanları göster</button>
             <div id="documentComparisonTable" class="table-wrapper" hidden>
                 <table class="admin-table">
@@ -331,6 +332,6 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/logout.js"></script>
+    <script src="~/js/logout.js" asp-append-version="true"></script>
     <script src="~/js/admin.js" asp-append-version="true"></script>
 }

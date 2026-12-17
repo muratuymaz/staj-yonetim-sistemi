@@ -123,7 +123,7 @@ public class StudentDocumentFileService
         }
         catch (Exception exception)
         {
-            // Temizlik hatası da loglanır; dosya yolu/istisna kullanıcıya gösterilmez.
+            // Temizlik hatası da loglanır, dosya yolu/istisna kullanıcıya gösterilmez.
             logger.LogError(exception, "Yükleme artığı silinemedi: {Path}", path);
         }
     }

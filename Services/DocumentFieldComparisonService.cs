@@ -249,7 +249,7 @@ public sealed class DocumentFieldComparisonService
             ComparePhone("EmployerPhoneNumber", document.EmployerPhoneNumber, workplace?.Phone),
             ComparePhone("EmployerFaxNumber", document.EmployerFaxNumber, workplace?.Fax),
             CompareEmail("EmployerEmail", document.EmployerEmail, workplace?.Email),
-            CompareText("EmployerWebsite", document.EmployerWebsite, workplace?.Website),
+            CompareWebsite("EmployerWebsite", document.EmployerWebsite, workplace?.Website),
             CompareNumber("EmployeeCount", document.EmployeeCount, workplace?.EmployeeCount),
             CompareWorkplaceChoice("WeekendWork", document.WeekendWork, workplace?.Weekend),
             CompareWorkplaceChoice("ReceivesPay", document.ReceivesPay, workplace?.Paid)
@@ -585,9 +585,25 @@ public sealed class DocumentFieldComparisonService
             value = "";
         }
 
-        return Regex.Replace(value, @"\s+", " ")
-            .Trim()
-            .ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
+        // OCR noktalama çevresine boşluk ekleyip silebildiği için "Mah. No:1" ile "Mah.No : 1" aynı sayılır
+        string normalized = Regex.Replace(value, @"\s+", " ");
+        normalized = Regex.Replace(normalized, @"\s*([.,:;/\-])\s*", "$1");
+        return normalized.Trim().ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
+    }
+
+    // Web adresini karşılaştırma, formdaki alan "https://" ister, Ek-16'ya ise genelde yazılmaz
+    private static FieldComparisonResult CompareWebsite(string field, string? left, string? right)
+    {
+        return CompareValues(field, left, right, NormalizeWebsite(left), NormalizeWebsite(right));
+    }
+
+    // Adresin başındaki "http://", "https://", "www." ve sonundaki "/" kısmını atma
+    private static string NormalizeWebsite(string? value)
+    {
+        string website = NormalizeText(value).ToLowerInvariant();
+        website = Regex.Replace(website, @"^https?://", "");
+        website = Regex.Replace(website, @"^www\.", "");
+        return website.TrimEnd('/');
     }
 
     // Rakam dışındaki karakterleri kaldırma

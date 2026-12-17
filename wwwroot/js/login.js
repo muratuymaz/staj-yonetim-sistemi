@@ -18,7 +18,16 @@ loginForm.addEventListener("submit", async function (event) {
         });
 
         if (!response.ok) {
-            loginMessage.textContent = await response.text();
+            // Sunucu mesajı JSON metni ("...") olarak döndüğünde tırnakları göstermeme
+            const responseText = await response.text();
+            let message = responseText;
+            try {
+                const parsed = JSON.parse(responseText);
+                message = typeof parsed === "string" ? parsed : parsed.message || responseText;
+            } catch {
+                // Düz metin mesajı olduğu gibi gösterme
+            }
+            loginMessage.textContent = message;
             return;
         }
 

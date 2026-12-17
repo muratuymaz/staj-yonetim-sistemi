@@ -68,7 +68,7 @@ public sealed class Ek16FieldExtractor
     // El yazısında rakamla karışan harfler ve karşılık gelen rakamlar
     private static readonly Dictionary<char, char> DigitLookalikes = new Dictionary<char, char>
     {
-        { 'O', '0' }, { 'o', '0' }, { 'D', '0' },
+        { 'O', '0' }, { 'o', '0' }, { 'D', '0' }, { '○', '0' },
         { 'I', '1' }, { 'l', '1' }, { '|', '1' },
         { 'Z', '2' }, { 'z', '2' },
         { 'S', '5' }, { 's', '5' },
@@ -402,7 +402,9 @@ public sealed class Ek16FieldExtractor
         {
             result.Nationality = "Foreign";
         }
-        else if (value.Contains("T.C.", StringComparison.OrdinalIgnoreCase) || identity.Success)
+        // Numara geçersiz olsa da "T.C." veya "/TC" yazılmışsa uyruğu okuma
+        else if (value.Contains("T.C.", StringComparison.OrdinalIgnoreCase) || identity.Success ||
+                 Regex.IsMatch(value, @"(^|[/\s])TC($|\s)", RegexOptions.IgnoreCase))
         {
             result.Nationality = "TC";
         }
@@ -417,13 +419,13 @@ public sealed class Ek16FieldExtractor
     // Önceki ve bu staja ait gün sayılarını ayrı okuma
     private static void ReadInternshipCounts(string text, DocumentReadResult result)
     {
-        string previousDays = ReadValue(text, "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI");
+        string previousDays = FixHandwrittenDigits(ReadValue(text, "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI"));
         if (int.TryParse(previousDays, NumberStyles.Integer, TurkishCulture, out int parsedPreviousDays))
         {
             result.PreviousInternshipDays = parsedPreviousDays;
         }
 
-        string totalDays = ReadValue(text, "STAJ GÜN SAYISI");
+        string totalDays = FixHandwrittenDigits(ReadValue(text, "STAJ GÜN SAYISI"));
         if (int.TryParse(totalDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedTotalDays))
         {
             result.InternshipDayCount = parsedTotalDays;

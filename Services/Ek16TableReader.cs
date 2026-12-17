@@ -17,7 +17,8 @@ public static class Ek16TableReader
         { "ÖĞRETİM YILI", "ÖĞRETİM YILI" },
         { "ÖĞRENCİ NUMARASI", "ÖĞRENCİ NUMARASI" },
         { "E-POSTA ADRESİ/TELEFON NO", "E-POSTA ADRESİ/TELEFON NO" },
-        { "İKAMETGÂH ADRESİ", "İKAMETGÂH ADRESİ" }
+        { "İKAMETGÂH ADRESİ", "İKAMETGÂH ADRESİ" },
+        { "İKAMETGAH ADRESİ", "İKAMETGÂH ADRESİ" }
     };
 
     // Staj yapılan yer bölümündeki başlıklar
@@ -104,10 +105,21 @@ public static class Ek16TableReader
     }
 
     // Pikselin tablo çizgisine ait olabilecek kadar koyu olup olmadığını kontrol etme
+    // Ekran görüntüsü ve düşük çözünürlüklü görsellerde ince çizgiler açık gri olabildiği için eşik yüksek tutulur
     private static bool IsDark(SKBitmap image, int x, int y)
     {
         SKColor color = image.GetPixel(x, y);
-        return color.Alpha > 128 && color.Red < 130 && color.Green < 130 && color.Blue < 130;
+        return color.Alpha > 128 && color.Red < 215 && color.Green < 215 && color.Blue < 215;
+    }
+
+    // Düşük çözünürlükte ince çizgi iki piksele yayılabildiği için yanındaki pikselle birlikte bakma
+    private static bool IsLineDark(SKBitmap image, int x, int y, bool vertical)
+    {
+        if (IsDark(image, x, y))
+            return true;
+        if (vertical)
+            return x + 1 < image.Width && IsDark(image, x + 1, y);
+        return y + 1 < image.Height && IsDark(image, x, y + 1);
     }
 
     // Her satırda sayfa genişliğinin yaklaşık %5'inden uzun koyu çizgileri bulma
@@ -120,7 +132,7 @@ public static class Ek16TableReader
             int gaps = 0;
             for (int x = 0; x < image.Width; x++)
             {
-                if (IsDark(image, x, y))
+                if (IsLineDark(image, x, y, false))
                 {
                     if (start < 0)
                     {
@@ -158,7 +170,7 @@ public static class Ek16TableReader
             int gaps = 0;
             for (int y = 0; y < image.Height; y++)
             {
-                if (IsDark(image, x, y))
+                if (IsLineDark(image, x, y, true))
                 {
                     if (start < 0)
                     {
@@ -295,7 +307,7 @@ public static class Ek16TableReader
             string? canonical;
 
             // İlk "ADI" hücresini staj yapılan yer, sonraki "ADI SOYADI" hücresini işveren bölümünün başı sayma
-            if (label == "ADI" && !inWorkplace)
+            if ((label == "ADI" || label == "ADİ") && !inWorkplace)
             {
                 inWorkplace = true;
                 output.Add("SAĞLIK YARDIM STATÜSÜ");
@@ -339,12 +351,13 @@ public static class Ek16TableReader
     }
 
     // Başlığı büyük harfe çevirip tire ve eğik çizgi çevresindeki boşlukları silme
+    // OCR'ın "Â" harfini "Å" okumasını ve sondaki noktayı (ör. "FAX NO.") düzeltme
     private static string NormalizeLabel(string text)
     {
-        string label = text.ToUpper(TurkishCulture);
+        string label = text.ToUpper(TurkishCulture).Replace('Å', 'Â');
         label = Regex.Replace(label, @"\s*-\s*", "-");
         label = Regex.Replace(label, @"\s*/\s*", "/");
-        return label;
+        return label.TrimEnd('.', ':', ' ');
     }
 
     // Öğrenci bölümündeki başlığı tanıma
@@ -368,6 +381,11 @@ public static class Ek16TableReader
     // Staj yapılan yer bölümündeki başlığı tanıma
     private static string? FindWorkplaceLabel(string label)
     {
+        // Eski şablonda "Yurtdışı Stajım?", yenisinde "Yurtdışı Stajımı?" yazar
+        if (label.StartsWith("YURTDIŞI STAJ"))
+        {
+            return "YURTDIŞI STAJIMI";
+        }
         foreach (string start in WorkplaceLabelStarts)
         {
             if (label.StartsWith(start))

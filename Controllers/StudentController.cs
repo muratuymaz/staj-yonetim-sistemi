@@ -350,6 +350,7 @@ namespace StajYonetimSistemi.Controllers
                 {
                     await file.CopyToAsync(output, cancellationToken);
                 }
+                byte[] fileHash = await StudentDocumentFileService.GetFileHashAsync(pendingPath, cancellationToken);
                 // Belge türüne uygun yerel okuyucuyu veya gerektiğinde OCR'ı asenkron çalıştırır.
                 DocumentTextResult content = await documentReaderService.ReadAsync(
                     pendingPath,
@@ -404,6 +405,7 @@ namespace StajYonetimSistemi.Controllers
                     });
                 }
 
+                documentFiles.SavePendingResult(pendingPath, fileHash, extracted);
                 HttpContext.Session.SetString("PendingDocumentToken", token);
                 HttpContext.Session.SetString("PendingDocumentExtension", extension);
                 HttpContext.Session.SetString("PendingDocumentFileName", Path.GetFileName(file.FileName));
@@ -415,6 +417,7 @@ namespace StajYonetimSistemi.Controllers
                     fieldComparisons = comparisons,
                     engineerCountRule,
                     documentRules,
+                    uploadToken = token,
                     awaitingStudentApproval = true
                 });
             }
@@ -436,8 +439,11 @@ namespace StajYonetimSistemi.Controllers
         // Öğrenci onayından sonra belgeyi kaydetme ve admin incelemesine gönderme
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ConfirmDocumentUpload(CancellationToken cancellationToken)
+        public async Task<IActionResult> ConfirmDocumentUpload(string? uploadToken, CancellationToken cancellationToken)
         {
+            if (!IsCurrentUpload(uploadToken))
+                return Conflict(new { message = "Bu yükleme artık geçerli değil. Son yüklediğiniz belgeyi kontrol edin.", pendingUploadRemoved = true });
+
             int userId = Convert.ToInt32(HttpContext.Session.GetInt32("UserId"));
             string? pendingPath = documentFiles.GetPendingUploadPath(userId);
             if (pendingPath == null || System.IO.File.Exists(pendingPath) == false)
@@ -482,27 +488,17 @@ namespace StajYonetimSistemi.Controllers
                 return Conflict(new { message = deadlineError, pendingUploadRemoved = true });
             }
 
-            DocumentReadResult extracted;
-            List<FieldComparisonResult> comparisons;
-            DocumentRuleResult engineerCountRule;
-            List<DocumentRuleResult> documentRules;
-            try
-            {
-                // Onay sırasında dosyayı aynı ortak okuma akışından yeniden geçirir.
-                DocumentTextResult content = await documentReaderService.ReadAsync(
-                    pendingPath,
-                    cancellationToken);
-                extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
-                comparisons = documentFieldComparisonService.Compare(extracted, form);
-                engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
-                documentRules = documentFieldComparisonService.ValidateApprovalAreas(extracted);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            // OCR sonucunu oturumdan alıp güncel form bilgileriyle yeniden karşılaştırma
+            DocumentReadResult? extracted = documentFiles.GetPendingResult(pendingPath);
+            if (extracted == null || extracted.DocumentId != document?.Id)
             {
                 documentFiles.DeletePendingUpload(userId);
-                logger.LogWarning(exception, "Onaylanacak geçici Ek-16 tekrar okunamadı.");
-                return ErrorResponse(400, "Belge tekrar okunamadı. Lütfen dosyayı yeniden yükleyin.");
+                return Conflict(new { message = "Belge okuma sonucu geçersiz. Ek-16 dosyasını yeniden yükleyin.", pendingUploadRemoved = true });
             }
+
+            List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
+            DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
+            List<DocumentRuleResult> documentRules = documentFieldComparisonService.ValidateApprovalAreas(extracted);
             if (comparisons.Count == 0 || comparisons.Any(item => item.Status != FieldComparisonStatus.Match))
             {
                 documentFiles.DeletePendingUpload(userId);
@@ -546,6 +542,11 @@ namespace StajYonetimSistemi.Controllers
                 await documentFiles.SaveApprovedDocumentAsync(document, pendingPath, form, extracted,
                     submittedAtUtc, HttpContext.Session.GetString("PendingDocumentFileName"), cancellationToken);
             }
+            catch (InvalidDataException exception)
+            {
+                documentFiles.DeletePendingUpload(userId);
+                return Conflict(new { message = exception.Message, pendingUploadRemoved = true });
+            }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 logger.LogError(exception, "Öğrenci onayından sonra Ek-16 kaydedilemedi.");
@@ -559,11 +560,21 @@ namespace StajYonetimSistemi.Controllers
             return Ok(new { message = confirmationMessage, engineerCountRule });
         }
 
+        // Eski sekmeden yeni belgeyi onaylamayı veya silmeyi engelleme
+        private bool IsCurrentUpload(string? uploadToken)
+        {
+            return !string.IsNullOrEmpty(uploadToken) &&
+                uploadToken == HttpContext.Session.GetString("PendingDocumentToken");
+        }
+
         // Öğrenci onayını iptal ettiğinde geçici belgeyi silme
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult CancelDocumentUpload()
+        public IActionResult CancelDocumentUpload(string? uploadToken)
         {
+            if (!IsCurrentUpload(uploadToken))
+                return ErrorResponse(409, "Bu yükleme artık geçerli değil.");
+
             documentFiles.DeletePendingUpload(Convert.ToInt32(HttpContext.Session.GetInt32("UserId")));
             return Ok(new { message = "Bekleyen belge silindi." });
         }

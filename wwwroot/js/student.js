@@ -346,10 +346,15 @@ if (profileForm && profileFormMessage) {
         }
     }
 
+    let uploadToken = "";
+
     async function postDocumentAction(url) {
+        const data = new FormData(documentUploadForm);
+        data.delete("file");
+        data.set("uploadToken", uploadToken);
         const response = await fetch(url, {
             method: "POST",
-            body: new FormData(documentUploadForm),
+            body: data,
             headers: { "Accept": "application/json" }
         });
         const responseText = await response.text();
@@ -395,6 +400,7 @@ if (profileForm && profileFormMessage) {
             }
 
             documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
+            uploadToken = result?.uploadToken || "";
             fileInput.value = "";
             showUploadComparison(result?.fieldComparisons);
             renderDocumentRules(result?.documentRules);

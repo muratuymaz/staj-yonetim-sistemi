@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text.Json;
 using StajYonetimSistemi.Data;
 using StajYonetimSistemi.Models;
 
@@ -20,6 +22,35 @@ public class StudentDocumentFileService
         this.database = database;
     }
 
+    // Dosyanın içeriğini onay sırasında karşılaştırmak için özetini hesaplama
+    public static async Task<byte[]> GetFileHashAsync(string path, CancellationToken cancellationToken)
+    {
+        await using FileStream stream = File.OpenRead(path);
+        return await SHA256.HashDataAsync(stream, cancellationToken);
+    }
+
+    // Okunan alanları ham OCR metni yerine yalnızca öğrencinin oturumunda saklama
+    public void SavePendingResult(string path, byte[] hash, DocumentReadResult result)
+    {
+        ISession session = context.HttpContext!.Session;
+        session.SetString("PendingResultFile", Path.GetFileName(path));
+        session.Set("PendingDocumentHash", hash);
+        session.Set("PendingReadResult", JsonSerializer.SerializeToUtf8Bytes(result));
+    }
+
+    public DocumentReadResult? GetPendingResult(string path)
+    {
+        ISession session = context.HttpContext!.Session;
+        if (session.GetString("PendingResultFile") != Path.GetFileName(path))
+            return null;
+
+        byte[]? data = session.Get("PendingReadResult");
+        if (data == null)
+            return null;
+
+        return JsonSerializer.Deserialize<DocumentReadResult>(data);
+    }
+
     // Onaylanan belgeyi ve okuma sonucunu birlikte kaydetme
     public async Task SaveApprovedDocumentAsync(Document document, string pendingPath,
         StudentProfileForm form, DocumentReadResult result, DateTime submittedAtUtc,
@@ -34,6 +65,13 @@ public class StudentDocumentFileService
         {
             Directory.CreateDirectory(directory);
             File.Copy(pendingPath, finalPath);
+
+            // Veritabanına bağlanacak kopyanın ilk okunan dosyayla aynı olduğundan emin olma
+            byte[]? originalHash = context.HttpContext!.Session.Get("PendingDocumentHash");
+            byte[] savedHash = await GetFileHashAsync(finalPath, cancellationToken);
+            if (originalHash == null || !savedHash.SequenceEqual(originalHash))
+                throw new InvalidDataException("Geçici belge değişmiş. Ek-16 dosyasını yeniden yükleyin.");
+
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
             document.OriginalFileName = Path.GetFileName(originalFileName ?? fileName);
             document.FilePath = $"Uploads/Documents/{fileName}";
@@ -84,6 +122,9 @@ public class StudentDocumentFileService
         if (path != null)
             TryDeleteUploadFile(path);
 
+        context.HttpContext!.Session.Remove("PendingResultFile");
+        context.HttpContext!.Session.Remove("PendingDocumentHash");
+        context.HttpContext!.Session.Remove("PendingReadResult");
         context.HttpContext!.Session.Remove("PendingDocumentToken");
         context.HttpContext!.Session.Remove("PendingDocumentExtension");
         context.HttpContext!.Session.Remove("PendingDocumentFileName");

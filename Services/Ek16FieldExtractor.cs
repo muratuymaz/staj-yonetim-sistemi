@@ -95,6 +95,12 @@ public sealed class Ek16FieldExtractor
             : PreparePositionedText(content.PositionedText);
         result.EmptyFields = FindEmptyFields(normalizedText);
 
+        // Küçük puntolu "BÖLÜMÜ" başlığı okunamadıysa bölümü OCR metnindeki tek başına duran satırdan alma
+        if (string.IsNullOrWhiteSpace(result.Department) && content.PositionedText != null)
+        {
+            result.Department = FindDepartmentLine(content.Text);
+        }
+
         // Görüntüden yapılan onay ve imza/kaşe kontrollerini sonuca aktarma
         if (content.Approval != null)
         {
@@ -162,6 +168,21 @@ public sealed class Ek16FieldExtractor
             ReadMisalignedFields(positionedText, result);
         }
         return result;
+    }
+
+    // "Yazılım Mühendisliği" gibi tek başına satırda duran ve "Mühendisliği" ile biten değeri bulma
+    // "…Mühendisliği Bölümünde" yazan giriş cümlesi satır sonunda "Mühendisliği" olmadığı için seçilmez
+    private static string FindDepartmentLine(string text)
+    {
+        foreach (string line in text.Split('\n'))
+        {
+            Match match = Regex.Match(line.Trim(), @"^[\p{L}]+(\s[\p{L}]+)*\s+Mühendisliği$", RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                return match.Value;
+            }
+        }
+        return "";
     }
 
     // Başlığı belgede bulunan ama değeri boş bırakılan alanları listeleme

@@ -59,7 +59,9 @@ public static class HealthAidCheckboxDetector
             boxes[number] = isChecked;
         }
 
-        if (boxes.Count != 6)
+        // OCR boş kutulardan birini atlayabildiği için en az 5 kutu okunmuş olmalı
+        // Daha az kutu okunduysa okunmayan kutu da işaretli olabileceğinden karar verilmez
+        if (boxes.Count < 5)
         {
             return null;
         }

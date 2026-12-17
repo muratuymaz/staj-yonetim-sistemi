@@ -53,6 +53,10 @@ public static class Ek16TableReader
 
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
 
+    // OCR'ın yazı bulamadığı ama içinde mürekkep olan hücreye yazılan işaret
+    // Extractor bu işareti görünce alanı "belgede boş" değil "okunamadı" sayar
+    public const string UnreadableInkMarker = "OKUNAMAYAN YAZI";
+
     // Görüntüde bulunan yatay veya dikey bir tablo çizgisini tutma
     private class TableLine
     {
@@ -101,7 +105,7 @@ public static class Ek16TableReader
             cell.Text = ReadCellText(cell);
         }
 
-        return CreateOutput(cells);
+        return CreateOutput(cells, image, verticalLines);
     }
 
     // Pikselin tablo çizgisine ait olabilecek kadar koyu olup olmadığını kontrol etme
@@ -295,7 +299,7 @@ public static class Ek16TableReader
     }
 
     // Başlık hücrelerini tanıyıp her başlığı sağındaki değer hücresiyle "BAŞLIK: değer" olarak yazma
-    private static string? CreateOutput(List<TableCell> cells)
+    private static string? CreateOutput(List<TableCell> cells, SKBitmap image, List<TableLine> verticalLines)
     {
         List<string> output = new List<string>();
         bool inWorkplace = false;
@@ -339,7 +343,17 @@ public static class Ek16TableReader
             }
 
             TableCell? valueCell = FindValueCell(cells, cell);
-            output.Add(canonical + ": " + (valueCell == null ? "" : valueCell.Text));
+            string value = "";
+            if (valueCell != null)
+            {
+                value = valueCell.Text;
+            }
+            else if (HasInkRightOf(image, cell, verticalLines))
+            {
+                // OCR yazı bulamadı ama hücre boş değil, alanı "boş" saymamak için işaret koyma
+                value = UnreadableInkMarker;
+            }
+            output.Add(canonical + ": " + value);
         }
 
         // Belge düzeni yeterince tanınmadıysa yanlış eşleme üretmemek için sonuç vermeme
@@ -412,6 +426,53 @@ public static class Ek16TableReader
             return EmployerLabels[label];
         }
         return null;
+    }
+
+    // Başlık hücresinin sağındaki değer hücresinde mürekkep olup olmadığını kontrol etme
+    // Hücrenin sağ kenarı, satırı boydan boya kesen bir sonraki dikey çizgidir
+    private static bool HasInkRightOf(SKBitmap image, TableCell labelCell, List<TableLine> verticalLines)
+    {
+        int right = -1;
+        foreach (TableLine line in verticalLines)
+        {
+            bool coversRow = line.Start <= labelCell.Top + 4 && line.End >= labelCell.Bottom - 4;
+            if (coversRow && line.Position > labelCell.Right + 2 && (right == -1 || line.Position < right))
+            {
+                right = line.Position;
+            }
+        }
+        if (right == -1)
+        {
+            return false;
+        }
+
+        // Hücre kenarlarındaki çizgileri saymamak için her kenardan biraz içeride kalma
+        int left = labelCell.Right + 5;
+        int top = labelCell.Top + 5;
+        int bottom = labelCell.Bottom - 5;
+        right = right - 5;
+        if (right <= left || bottom <= top)
+        {
+            return false;
+        }
+
+        int inkCount = 0;
+        for (int x = left; x < right; x++)
+        {
+            for (int y = top; y < bottom; y++)
+            {
+                // Mavi kalem de mürekkep sayılsın diye üç rengin ortalamasına bakma
+                SKColor color = image.GetPixel(x, y);
+                if (color.Alpha > 128 && (color.Red + color.Green + color.Blue) / 3 < 140)
+                {
+                    inkCount++;
+                }
+            }
+        }
+
+        // Küçük lekeleri yazı saymamak için alanın en az binde 5'i ve en az 15 piksel mürekkep olmalı
+        int area = (right - left) * (bottom - top);
+        return inkCount >= 15 && inkCount > area * 0.005;
     }
 
     // Başlık hücresinin hemen sağında, aynı satırda duran değer hücresini bulma

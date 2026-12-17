@@ -186,7 +186,7 @@ public sealed class Ek16FieldExtractor
     {
         foreach (KeyValuePair<string, string[]> field in fields)
         {
-            if (FindLabel(text, field.Value) != null && ReadValue(text, field.Value).Length == 0)
+            if (FindLabel(text, field.Value) != null && ReadRawValue(text, field.Value).Length == 0)
             {
                 emptyFields.Add(field.Key);
             }
@@ -569,7 +569,19 @@ public sealed class Ek16FieldExtractor
     }
 
     // Başlıklar arasındaki değeri bulma
+    // Tablo okuyucunun "okunamayan yazı" işaretini boş değer olarak döndürme
     private static string ReadValue(string text, params string[] labels)
+    {
+        string value = ReadRawValue(text, labels);
+        if (value == Ek16TableReader.UnreadableInkMarker)
+        {
+            return "";
+        }
+        return value;
+    }
+
+    // Başlıklar arasındaki değeri işaretlere dokunmadan bulma
+    private static string ReadRawValue(string text, params string[] labels)
     {
         Match? selected = FindLabel(text, labels);
         if (selected is null)

@@ -104,6 +104,80 @@ public sealed class DocumentFieldComparisonService
         return rules;
     }
 
+    // Madde 6.3: öğretim yılı ve dönem staj tarihleriyle uyumlu olmalı, belge stajdan en az 30 gün önce teslim edilmeli
+    // Belgeden okunan değerler kullanılır, okunamayan değer yerine formdaki değer alınır
+    public List<DocumentRuleResult> ValidateDates(DocumentReadResult document, StudentProfileForm form, DateTime submittedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(form);
+
+        string academicYear = form.AcademicYear;
+        if (!string.IsNullOrWhiteSpace(document.AcademicYear))
+        {
+            academicYear = document.AcademicYear;
+        }
+
+        DateTime startDate = form.InternshipStartDate;
+        if (document.InternshipStartDate != null)
+        {
+            startDate = document.InternshipStartDate.Value;
+        }
+
+        DateTime endDate = form.InternshipEndDate;
+        if (document.InternshipEndDate != null)
+        {
+            endDate = document.InternshipEndDate.Value;
+        }
+
+        List<DocumentRuleResult> rules = new List<DocumentRuleResult>();
+
+        if (AcademicYearValidator.IsValid(academicYear, startDate, endDate))
+        {
+            rules.Add(new DocumentRuleResult
+            {
+                FieldName = "AcademicYearPeriod",
+                Status = DocumentRuleStatus.Valid,
+                Message = $"Öğretim yılı ({academicYear}) staj tarihleriyle uyumlu.",
+                BlocksApproval = false
+            });
+        }
+        else
+        {
+            rules.Add(new DocumentRuleResult
+            {
+                FieldName = "AcademicYearPeriod",
+                Status = DocumentRuleStatus.Error,
+                Message = $"Öğretim yılı ({academicYear}) ile staj tarihleri uyumlu değil. " +
+                          "Yıllar ardışık olmalı (örn. 2025-2026 Bahar) ve staj seçilen dönemin içinde kalmalı.",
+                BlocksApproval = true
+            });
+        }
+
+        string? deadlineError = StudentProfileService.GetDocumentDeadlineError(startDate, submittedAtUtc);
+        if (deadlineError == null)
+        {
+            rules.Add(new DocumentRuleResult
+            {
+                FieldName = "SubmissionDeadline",
+                Status = DocumentRuleStatus.Valid,
+                Message = "Belge staj başlangıcından en az 30 gün önce teslim ediliyor.",
+                BlocksApproval = false
+            });
+        }
+        else
+        {
+            rules.Add(new DocumentRuleResult
+            {
+                FieldName = "SubmissionDeadline",
+                Status = DocumentRuleStatus.Error,
+                Message = deadlineError,
+                BlocksApproval = true
+            });
+        }
+
+        return rules;
+    }
+
     // Öğrenci ve danışman onay kutuları belge teslim edilirken boş olmalı
     private static DocumentRuleResult CheckMustBeEmpty(string field, string name, bool? filled)
     {

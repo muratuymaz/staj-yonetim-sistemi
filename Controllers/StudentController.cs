@@ -331,13 +331,7 @@ namespace StajYonetimSistemi.Controllers
                 form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
                 return ErrorResponse(409, "Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
-            if (!AcademicYearValidator.IsValid(
-                form.AcademicYear, form.InternshipStartDate, form.InternshipEndDate))
-                return ErrorResponse(409, "Öğretim yılı ile staj tarihleri uyumlu değil. Bilgi formunu kontrol edin.");
-
-            string? deadlineError = StudentProfileService.GetDocumentDeadlineError(form.InternshipStartDate, DateTime.UtcNow);
-            if (deadlineError != null)
-                return ErrorResponse(409, deadlineError);
+            // Öğretim yılı ve 30 gün kuralı belgeyi okumadan reddetmez, okuma sonrası rapora "Hatalı" olarak eklenir
 
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return ErrorResponse(400, validationError);
@@ -366,8 +360,9 @@ namespace StajYonetimSistemi.Controllers
                 DocumentReadResult extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
                 DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
-                // Madde 6.4: onay kutuları, işveren alanları ve imza/kaşe kontrolü
-                List<DocumentRuleResult> documentRules = documentFieldComparisonService.ValidateApprovalAreas(extracted);
+                // Madde 6.3 ve 6.4: tarih ve dönem kontrolü, onay kutuları, işveren alanları ve imza/kaşe kontrolü
+                List<DocumentRuleResult> documentRules = documentFieldComparisonService.ValidateDates(extracted, form, DateTime.UtcNow);
+                documentRules.AddRange(documentFieldComparisonService.ValidateApprovalAreas(extracted));
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
                 if (!matches)
                 {

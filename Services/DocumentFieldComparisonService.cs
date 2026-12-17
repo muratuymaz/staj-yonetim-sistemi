@@ -71,7 +71,167 @@ public sealed class DocumentFieldComparisonService
         results.Add(CompareDate("InternshipEndDate", document.InternshipEndDate, form.InternshipEndDate));
         results.Add(CompareInternshipDays(document, form));
         results.AddRange(CompareWorkplace(document, form.Workplace));
+
+        // Belgede boş bırakılan alanı "okunamadı" yerine "belgede boş" olarak gösterme
+        for (int index = 0; index < results.Count; index++)
+        {
+            FieldComparisonResult item = results[index];
+            if (item.Status == FieldComparisonStatus.Unreadable && document.EmptyFields.Contains(item.FieldName))
+            {
+                results[index] = new FieldComparisonResult
+                {
+                    FieldName = item.FieldName,
+                    DocumentValue = item.DocumentValue,
+                    FormValue = item.FormValue,
+                    Status = FieldComparisonStatus.DocumentEmpty
+                };
+            }
+        }
         return results;
+    }
+
+    // Madde 6.4: öğrenci ve danışman onay kısmı boş, işveren kısmı imza ve kaşe dahil dolu olmalı
+    public List<DocumentRuleResult> ValidateApprovalAreas(DocumentReadResult document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        List<DocumentRuleResult> rules = new List<DocumentRuleResult>();
+        rules.Add(CheckMustBeEmpty("StudentApproval", "Öğrenci onay kısmı", document.StudentApprovalAreaFilled));
+        rules.Add(CheckMustBeEmpty("AdvisorApproval", "Staj danışmanı onay kısmı", document.AdvisorApprovalAreaFilled));
+        rules.Add(CheckEmployerFields(document));
+        rules.Add(CheckEmployerSignature(document.EmployerSignaturePresent));
+        rules.Add(CheckEmployerStamp(document.EmployerStampPresent));
+        return rules;
+    }
+
+    // Öğrenci ve danışman onay kutuları belge teslim edilirken boş olmalı
+    private static DocumentRuleResult CheckMustBeEmpty(string field, string name, bool? filled)
+    {
+        if (filled == null)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = field,
+                Status = DocumentRuleStatus.Unreadable,
+                Message = $"{name} belgede bulunamadı; admin tarafından kontrol edilmeli.",
+                BlocksApproval = false
+            };
+        }
+
+        if (filled == true)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = field,
+                Status = DocumentRuleStatus.Error,
+                Message = $"{name} boş olmalı, ancak belgede doldurulmuş.",
+                BlocksApproval = true
+            };
+        }
+
+        return new DocumentRuleResult
+        {
+            FieldName = field,
+            Status = DocumentRuleStatus.Valid,
+            Message = $"{name} boş.",
+            BlocksApproval = false
+        };
+    }
+
+    // İşveren veya yetkilinin adı, unvanı, e-postası ve telefonu boş bırakılmamalı
+    private static DocumentRuleResult CheckEmployerFields(DocumentReadResult document)
+    {
+        Dictionary<string, string> names = new Dictionary<string, string>
+        {
+            { "EmployerOrAuthorizedPerson", "adı soyadı" },
+            { "EmployerTitle", "görev/unvanı" },
+            { "EmployerContactEmail", "e-posta adresi" },
+            { "EmployerContactPhone", "telefon numarası" }
+        };
+
+        List<string> emptyNames = new List<string>();
+        foreach (var item in names)
+        {
+            if (document.EmptyFields.Contains(item.Key))
+            {
+                emptyNames.Add(item.Value);
+            }
+        }
+
+        if (emptyNames.Count > 0)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EmployerSection",
+                Status = DocumentRuleStatus.Error,
+                Message = "İşveren kısmında boş alan var: " + string.Join(", ", emptyNames) + ".",
+                BlocksApproval = true
+            };
+        }
+
+        return new DocumentRuleResult
+        {
+            FieldName = "EmployerSection",
+            Status = DocumentRuleStatus.Valid,
+            Message = "İşveren kısmındaki alanlarda boş bulunmadı.",
+            BlocksApproval = false
+        };
+    }
+
+    private static DocumentRuleResult CheckEmployerSignature(bool? present)
+    {
+        if (present == null)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EmployerSignature",
+                Status = DocumentRuleStatus.Unreadable,
+                Message = "İşveren imza alanı bulunamadı; admin tarafından kontrol edilmeli.",
+                BlocksApproval = false
+            };
+        }
+
+        if (present == false)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EmployerSignature",
+                Status = DocumentRuleStatus.Error,
+                Message = "İşveren imza/kaşe alanı boş. Belge işyerine imzalatılmalı.",
+                BlocksApproval = true
+            };
+        }
+
+        return new DocumentRuleResult
+        {
+            FieldName = "EmployerSignature",
+            Status = DocumentRuleStatus.Valid,
+            Message = "İşveren imza alanı dolu.",
+            BlocksApproval = false
+        };
+    }
+
+    // Kaşe, imzadan güvenilir şekilde ayrılamadığı için yalnızca uyarı olarak raporlanır
+    private static DocumentRuleResult CheckEmployerStamp(bool? present)
+    {
+        if (present == true)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EmployerStamp",
+                Status = DocumentRuleStatus.Valid,
+                Message = "İmza alanında kaşe yazısı bulundu.",
+                BlocksApproval = false
+            };
+        }
+
+        return new DocumentRuleResult
+        {
+            FieldName = "EmployerStamp",
+            Status = present == null ? DocumentRuleStatus.Unreadable : DocumentRuleStatus.Warning,
+            Message = "Kaşe tespit edilemedi; admin belge üzerinde kontrol etmeli.",
+            BlocksApproval = false
+        };
     }
 
     // Ek-16 işyeri ve işveren alanlarını kayıtlı formla karşılaştırma

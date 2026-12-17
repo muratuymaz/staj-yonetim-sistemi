@@ -294,6 +294,8 @@ namespace StajYonetimSistemi.Controllers
                 document.UploadedAt,
                 document.Status,
                 fieldComparisons = comparisons,
+                // Onay kutuları ve imza/kaşe kontrolünün kayıtlı sonucu
+                documentRules = readResult == null ? null : documentFieldComparisonService.ValidateApprovalAreas(readResult),
                 referenceLookupStatus,
                 referenceStudentNumber = referenceStudent?.StudentNumber,
                 referenceFieldComparisons = referenceComparisons
@@ -359,6 +361,8 @@ namespace StajYonetimSistemi.Controllers
                 DocumentReadResult extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
                 DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
+                // Madde 6.4: onay kutuları, işveren alanları ve imza/kaşe kontrolü
+                List<DocumentRuleResult> documentRules = documentFieldComparisonService.ValidateApprovalAreas(extracted);
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);
                 if (!matches)
                 {
@@ -368,6 +372,7 @@ namespace StajYonetimSistemi.Controllers
                         message = "Belgedeki bilgiler form ile eşleşmedi. Ek-16'yı düzeltip yeniden yükleyin.",
                         fieldComparisons = comparisons,
                         engineerCountRule,
+                        documentRules,
                         awaitingStudentApproval = false
                     });
                 }
@@ -380,6 +385,21 @@ namespace StajYonetimSistemi.Controllers
                         message = engineerCountRule.Message,
                         fieldComparisons = comparisons,
                         engineerCountRule,
+                        documentRules,
+                        awaitingStudentApproval = false
+                    });
+                }
+
+                List<DocumentRuleResult> blockingRules = documentRules.Where(rule => rule.BlocksApproval).ToList();
+                if (blockingRules.Count > 0)
+                {
+                    documentFiles.TryDeleteUploadFile(pendingPath);
+                    return Ok(new
+                    {
+                        message = string.Join(" ", blockingRules.Select(rule => rule.Message)),
+                        fieldComparisons = comparisons,
+                        engineerCountRule,
+                        documentRules,
                         awaitingStudentApproval = false
                     });
                 }
@@ -394,6 +414,7 @@ namespace StajYonetimSistemi.Controllers
                         : "Belgedeki bilgiler form ile eşleşti. Admine göndermek için onaylayın.",
                     fieldComparisons = comparisons,
                     engineerCountRule,
+                    documentRules,
                     awaitingStudentApproval = true
                 });
             }
@@ -464,6 +485,7 @@ namespace StajYonetimSistemi.Controllers
             DocumentReadResult extracted;
             List<FieldComparisonResult> comparisons;
             DocumentRuleResult engineerCountRule;
+            List<DocumentRuleResult> documentRules;
             try
             {
                 // Onay sırasında dosyayı aynı ortak okuma akışından yeniden geçirir.
@@ -473,6 +495,7 @@ namespace StajYonetimSistemi.Controllers
                 extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 comparisons = documentFieldComparisonService.Compare(extracted, form);
                 engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
+                documentRules = documentFieldComparisonService.ValidateApprovalAreas(extracted);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -494,6 +517,19 @@ namespace StajYonetimSistemi.Controllers
                     message = engineerCountRule.Message,
                     fieldComparisons = comparisons,
                     engineerCountRule,
+                    pendingUploadRemoved = true
+                });
+            }
+
+            List<DocumentRuleResult> blockingRules = documentRules.Where(rule => rule.BlocksApproval).ToList();
+            if (blockingRules.Count > 0)
+            {
+                documentFiles.DeletePendingUpload(userId);
+                return Conflict(new
+                {
+                    message = string.Join(" ", blockingRules.Select(rule => rule.Message)),
+                    fieldComparisons = comparisons,
+                    documentRules,
                     pendingUploadRemoved = true
                 });
             }

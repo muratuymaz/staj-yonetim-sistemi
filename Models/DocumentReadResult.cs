@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 namespace StajYonetimSistemi.Models;
 
 // Ek-16 üzerinden okunan bilgileri form bilgilerinden ayrı tutma
@@ -306,5 +307,9 @@ public class DocumentReadResult
     public bool? AdvisorApprovalAreaFilled { get; set; }
     public bool? EmployerSignaturePresent { get; set; }
     public bool? EmployerStampPresent { get; set; }
+
+    // Belgede başlığı olup değeri boş bırakılan alanlar, veritabanına kaydedilmez
+    [NotMapped]
+    public List<string> EmptyFields { get; set; } = new List<string>();
 
 }

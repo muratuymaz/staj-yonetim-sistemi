@@ -68,8 +68,22 @@ Object.assign(comparisonLabels, {
 const comparisonStatuses = {
     match: "Eşleşiyor", mismatch: "Uyuşmuyor",
     unreadable: "Belgeden okunamadı", formValueMissing: "Formda boş",
+    documentEmpty: "Belgede boş bırakılmış",
     calculationUnavailable: "Tatil takvimi veya form bilgileri yetersiz"
 };
+
+// Onay, imza ve kaşe kurallarının sonucunu liste olarak gösterme
+function renderDocumentRules(rules) {
+    const list = document.getElementById("documentRuleList");
+    if (!list) return;
+    list.replaceChildren();
+    const statusTexts = { valid: "Uygun", error: "Hatalı", warning: "Uyarı", unreadable: "Kontrol edilemedi" };
+    for (const rule of rules ?? []) {
+        const item = document.createElement("li");
+        item.textContent = `${statusTexts[rule.status] ?? rule.status}: ${rule.message}`;
+        list.append(item);
+    }
+}
 
 // Son yüklenen Ek-16 belgesinin kontrol sonucunu gösterme
 async function loadDocumentReport() {
@@ -83,6 +97,7 @@ async function loadDocumentReport() {
     if (!report.hasDocument) return;
 
     documentReportRows.replaceChildren();
+    renderDocumentRules(report.documentRules);
 
     if (!report.fieldComparisons) {
         const row = documentReportRows.insertRow();
@@ -352,6 +367,7 @@ if (profileForm && profileFormMessage) {
             documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
             fileInput.value = "";
             showUploadComparison(result?.fieldComparisons);
+            renderDocumentRules(result?.documentRules);
             confirmDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
             cancelDocumentUpload.hidden = result?.awaitingStudentApproval !== true;
         } catch {
@@ -378,6 +394,7 @@ if (profileForm && profileFormMessage) {
                 await loadDocumentReport().catch(() => {});
             } else if (result?.fieldComparisons) {
                 showUploadComparison(result.fieldComparisons);
+                renderDocumentRules(result.documentRules);
             }
         } catch {
             documentUploadMessage.textContent = "Belge gönderilirken bağlantı hatası oluştu.";

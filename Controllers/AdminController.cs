@@ -144,9 +144,13 @@ namespace StajYonetimSistemi.Controllers
             DocumentRuleResult? engineerCountRule = readResult == null || !hasReviewableDocument
                 ? null
                 : comparisonService.ValidateEngineerCount(readResult);
+            List<DocumentRuleResult>? documentRules = readResult == null || !hasReviewableDocument
+                ? null
+                : comparisonService.ValidateApprovalAreas(readResult);
             bool canComplete = document?.Status == DocumentStatus.Approved &&
                 AllFieldsMatch(referenceComparisons) && AllFieldsMatch(documentComparisons) &&
-                engineerCountRule is { BlocksApproval: false };
+                engineerCountRule is { BlocksApproval: false } &&
+                documentRules != null && !documentRules.Any(rule => rule.BlocksApproval);
 
             string statusText = GetDocumentStatus(document).Text;
             return Json(new
@@ -161,6 +165,7 @@ namespace StajYonetimSistemi.Controllers
                 referenceComparisons,
                 documentComparisons,
                 engineerCountRule,
+                documentRules,
                 canApproveProfile = profileIsReviewing && referenceMatches,
                 canRequestCorrection = profileIsReviewing && reference != null && !referenceMatches,
                 canComplete
@@ -414,6 +419,7 @@ namespace StajYonetimSistemi.Controllers
                     document.InternshipStartDate ?? DateTime.MinValue,
                     document.InternshipEndDate ?? DateTime.MinValue) ||
                 comparisonService.ValidateEngineerCount(readResult).BlocksApproval ||
+                comparisonService.ValidateApprovalAreas(readResult).Any(rule => rule.BlocksApproval) ||
                 !AllFieldsMatch(comparisonService.CompareStudentWithReference(student, reference)) ||
                 !AllFieldsMatch(comparisonService.Compare(readResult, CreateSavedForm(student, document))))
                 return BadRequest("Belge, öğrenci formu ve CSV referansı eşleşmeden tamamlanamaz.");

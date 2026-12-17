@@ -324,6 +324,19 @@ const fieldLabels = {
     InternshipDayCount: "Toplam staj günü"
 };
 
+// Onay, imza ve kaşe kurallarının sonucunu liste olarak gösterme
+function renderDocumentRules(rules) {
+    const list = document.getElementById("documentRuleList");
+    if (!list) return;
+    list.replaceChildren();
+    const statusTexts = { valid: "Uygun", error: "Hatalı", warning: "Uyarı", unreadable: "Kontrol edilemedi" };
+    for (const rule of rules ?? []) {
+        const item = document.createElement("li");
+        item.textContent = `${statusTexts[rule.status] ?? rule.status}: ${rule.message}`;
+        list.append(item);
+    }
+}
+
 // Belge, form ve referans alanlarının karşılaştırma tablosunu oluşturma
 function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, successText) {
     const target = document.getElementById(targetId);
@@ -360,6 +373,7 @@ function renderComparisonRows(targetId, comparisons, unreadableText, emptyText, 
                 : item.status === "mismatch" ? "Uyuşmuyor"
                 : item.status === "calculationUnavailable" ? "Tatil takvimi veya form bilgileri yetersiz"
                 : item.status === "formValueMissing" ? "Karşılaştırma değeri boş"
+                : item.status === "documentEmpty" ? "Belgede boş bırakılmış"
                 : unreadableText;
 
             for (const value of [fieldLabels[item.fieldName] ?? item.fieldName,
@@ -447,6 +461,7 @@ async function showStudentDetails(studentId) {
             "Belgeden okunamadı", data.documentName
                 ? "Belgedeki alanlar okunamadı." : "Ek-16 belgesi bekleniyor.",
             "Ek-16 belgesi ve öğrenci formu eşleşiyor.");
+        renderDocumentRules(data.documentRules);
         completeAdminDocument.disabled = !data.canComplete;
         approveStudentProfile.disabled = !data.canApproveProfile;
         requestProfileCorrection.disabled = !data.canRequestCorrection;

@@ -661,7 +661,7 @@ public sealed class DocumentFieldComparisonService
 
         // OCR noktalama çevresine boşluk ekleyip silebildiği için "Mah. No:1" ile "Mah.No : 1" aynı sayılır
         string normalized = Regex.Replace(value, @"\s+", " ");
-        normalized = Regex.Replace(normalized, @"\s*([.,:;/\-])\s*", "$1");
+        normalized = Regex.Replace(normalized, @"\s*([.,:;/()\-])\s*", "$1");
         return normalized.Trim().ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
     }
 
@@ -699,7 +699,8 @@ public sealed class DocumentFieldComparisonService
             value = "";
         }
 
-        return value.Trim().ToUpperInvariant();
+        // E-posta adresinde boşluk olmaz, OCR'ın araya eklediği bütün boşlukları kaldırma
+        return Regex.Replace(value, @"\s+", "").ToUpperInvariant();
     }
 
     // Aynı uyruk ifadelerini ortak bir değere çevirme

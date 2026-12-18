@@ -11,6 +11,29 @@ public static class HealthAidCheckboxDetector
     private const string EmptyBoxes = "□☐0OoD";
     private const string CheckedBoxes = "☑☒✓✔✗✘XxV";
 
+    // PDF metninde altı kutu da açıkça görünmeli ve yalnızca biri seçili olmalı
+    public static int? DetectPdfSelection(string text)
+    {
+        MatchCollection boxes = Regex.Matches(text, @"(?<!\d)([1-6])\s*[-–.]\s*([☐□☑☒])");
+        if (boxes.Count != 6)
+            return null;
+
+        int? selected = null;
+        for (int index = 0; index < boxes.Count; index++)
+        {
+            if (int.Parse(boxes[index].Groups[1].Value) != index + 1)
+                return null;
+
+            if (CheckedBoxes.Contains(boxes[index].Groups[2].Value))
+            {
+                if (selected != null)
+                    return null;
+                selected = index + 1;
+            }
+        }
+        return selected;
+    }
+
     // Seçenek numarasını ve sayfadaki yerini tutma
     private class OptionLabel
     {

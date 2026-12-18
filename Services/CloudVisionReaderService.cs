@@ -3,6 +3,7 @@ using Google.Api.Gax.Grpc;
 using Google.Cloud.Vision.V1;
 using SkiaSharp;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace StajYonetimSistemi.Services;
 
@@ -122,6 +123,12 @@ public class CloudVisionReaderService
             }
 
             int? status = DetectHealthAid(pageBytes, annotation);
+            // Yatay kutular OCR'da kaybolursa PDF'nin kendi metnindeki açık işaretleri kontrol etme
+            if (status == null)
+            {
+                string pageText = ContentOrderTextExtractor.GetText(pdf.GetPage(page + 1));
+                status = HealthAidCheckboxDetector.DetectPdfSelection(pageText);
+            }
             if (status != null)
             {
                 healthStatuses.Add(status.Value);

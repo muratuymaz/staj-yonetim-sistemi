@@ -336,6 +336,12 @@ namespace StajYonetimSistemi.Controllers
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return ErrorResponse(400, validationError);
             string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+
+            // Eski Word (.doc) dosyası geçerli bir belgedir ama içeriği okunamaz, öğrenciye ne yapacağını söyleme
+            if (extension == ".doc")
+                return ErrorResponse(400, "Eski Word (.doc) dosyalarının içeriği okunamıyor. " +
+                    "Belgeyi Word'de \"Farklı Kaydet\" ile .docx olarak kaydedip yükleyin veya PDF olarak yükleyin.");
+
             if (extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
                 return ErrorResponse(400, "Yalnızca DOCX, PDF, JPG, JPEG ve PNG dosyaları yükleyebilirsiniz.");
 

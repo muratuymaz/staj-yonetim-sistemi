@@ -297,6 +297,11 @@ namespace StajYonetimSistemi.Controllers
                 document.InternshipStartDate = form.InternshipStartDate;
                 document.InternshipEndDate = form.InternshipEndDate;
                 document.WeeklyWorkDays = string.Join(",", StudentProfileValidator.AllowedDaysFor(form).Where(form.InternshipDays.Contains));
+                // Admin formunda olmayan işyeri ve mühendis bilgilerini kayıtlı belgeden koruma
+                string? weekend = form.Workplace?.Weekend;
+                StudentProfileService.LoadWorkplaceInformation(form, document);
+                form.Workplace ??= new WorkplaceInformation();
+                form.Workplace.Weekend = weekend;
                 document.EngineerGraduationDepartment = StudentProfileService.PrepareWorkplaceInformation(form);
             }
 
@@ -396,8 +401,7 @@ namespace StajYonetimSistemi.Controllers
             return Ok(new { message = "Ek-16 belgesi silindi." });
         }
 
-        // Öğrencinin yüklediği Ek-16 dosyasını admin için açma
-        // PDF ve görseller tarayıcıda gösterilir, DOCX indirilir
+        // Ek-16 dosyasını admin için açma, PDF ve görseller tarayıcıda, DOCX indirilerek açılır
         [HttpGet]
         public async Task<IActionResult> DocumentFile(int documentId, CancellationToken cancellationToken)
         {

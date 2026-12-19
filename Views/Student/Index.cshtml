@@ -37,13 +37,11 @@
                     <div class="form-group">
                         <label for="firstName">Ad <span class="required-mark">*</span></label>
                         <input id="firstName" name="FirstName" type="text" autocomplete="given-name" required />
-                        <label for="lastName">Soyad <span class="required-mark">*</span></label>
-                        <input id="lastName" name="LastName" type="text" autocomplete="family-name" required />
                     </div>
 
                     <div class="form-group">
-                        <label for="studentNumber">Öğrenci numarası <span class="required-mark">*</span></label>
-                        <input id="studentNumber" name="StudentNumber" type="text" inputmode="numeric" placeholder="Örn. 202012345" required />
+                        <label for="lastName">Soyad <span class="required-mark">*</span></label>
+                        <input id="lastName" name="LastName" type="text" autocomplete="family-name" required />
                     </div>
 
                     <div class="form-group">
@@ -67,6 +65,11 @@
                     </div>
 
                     <div class="form-group">
+                        <label for="studentNumber">Öğrenci numarası <span class="required-mark">*</span></label>
+                        <input id="studentNumber" name="StudentNumber" type="text" inputmode="numeric" placeholder="Örn. 202012345" required />
+                    </div>
+
+                    <div class="form-group full-width">
                         <label for="department">Bölüm <span class="required-mark">*</span></label>
                         <input id="department" name="Department" type="text" placeholder="Örn. Yazılım Mühendisliği" required />
                     </div>
@@ -93,10 +96,6 @@
                         <label for="email">E-posta <span class="required-mark">*</span></label>
                         <input id="email" name="Email" type="email" autocomplete="email" placeholder="ornek@alanadi.com" required />
                     </div>
-                    <div class="form-group">
-                        <label for="faxNumber">Faks</label>
-                    </div>
-
                 </div>
             </div>
 
@@ -149,11 +148,19 @@
                     </div>
 
                     <div class="form-group">
+                        <label for="internshipStartDate">Staj başlangıç tarihi <span class="required-mark">*</span></label>
+                        <input id="internshipStartDate" name="InternshipStartDate" type="date" lang="tr" required />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="internshipEndDate">Staj bitiş tarihi <span class="required-mark">*</span></label>
+                        <input id="internshipEndDate" name="InternshipEndDate" type="date" lang="tr" required />
+                    </div>
+
+                    <div class="form-group">
                         <label for="engineerCount">İşyerindeki mühendis sayısı</label>
                         <input id="engineerCount" name="EngineerCount" type="number" min="1" step="1" placeholder="Mühendis sayısı" />
                     </div>
-
-                    <div id="engineerDepartments" class="form-group full-width" hidden></div>
 
                     <div class="form-group">
                         <label for="healthAidStatus">Ek-16 sağlık yardım statüsü <span class="required-mark">*</span></label>
@@ -169,18 +176,10 @@
                         <small class="field-hint">Ek-16 üzerinde işaretlediğiniz maddeyi seçin.</small>
                     </div>
 
-                    <div class="form-group">
-                        <label for="internshipStartDate">Staj başlangıç tarihi <span class="required-mark">*</span></label>
-                        <input id="internshipStartDate" name="InternshipStartDate" type="date" lang="tr" required />
-                    </div>
-
-                    <div class="form-group">
-                        <label for="internshipEndDate">Staj bitiş tarihi <span class="required-mark">*</span></label>
-                        <input id="internshipEndDate" name="InternshipEndDate" type="date" lang="tr" required />
-                    </div>
+                    <div id="engineerDepartments" class="form-group full-width" hidden></div>
 
                     <fieldset class="form-group full-width weekday-group">
-                        <legend>Haftalık staj günleri <span class="required-mark">*</span></legend>
+                        <legend>Haftalık Staj Günleri <span class="required-mark">*</span></legend>
                         <div class="weekday-options">
                             <label><input type="checkbox" name="InternshipDays" value="monday" /> Pazartesi</label>
                             <label><input type="checkbox" name="InternshipDays" value="tuesday" /> Salı</label>

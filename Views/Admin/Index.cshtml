@@ -21,7 +21,7 @@
     <section class="admin-card">
         <div class="admin-card-heading">
             <div>
-                <h2>Test veri seti</h2>
+                <h2>Test Veri Seti</h2>
             </div>
         </div>
 
@@ -57,7 +57,7 @@
 
         <div id="datasetPreview" class="dataset-preview" hidden>
             <div class="preview-heading">
-                <h3>CSV önizlemesi</h3>
+                <h3>CSV Önizlemesi</h3>
                 <span id="datasetRowCount" class="preview-count"></span>
             </div>
             <div class="table-wrapper">
@@ -67,7 +67,7 @@
 
         <div class="dataset-preview">
             <div class="preview-heading">
-                <h3>Kaydedilen referans öğrenciler</h3>
+                <h3>Kaydedilen Referans Öğrenciler</h3>
                 <span id="referenceCount" class="student-count-badge">@Model.TestStudents.Count kayıt</span>
             </div>
 
@@ -131,7 +131,7 @@
     <section class="admin-card">
         <div class="admin-card-heading">
             <div>
-                <h2>Kayıtlı öğrenciler</h2>
+                <h2>Kayıtlı Öğrenciler</h2>
             </div>
             <span id="registeredCount" class="student-count-badge">@Model.Students.Count öğrenci</span>
         </div>
@@ -160,7 +160,7 @@
         <form id="ek17Form" class="ek17-toolbar" asp-controller="Admin" asp-action="CreateEk17" method="post" hidden>
             @Html.AntiForgeryToken()
             <div>
-                <strong>Ek-17 listesi</strong>
+                <strong>Ek-17 Listesi</strong>
                 <p>Tamamlanan öğrencileri seçin. Seçtiğiniz liste Excel dosyası olarak indirilecek.</p>
                 <span id="ek17SelectionCount" aria-live="polite">0 öğrenci seçildi</span>
                 <span id="ek17SelectionMessage" class="form-message" role="status"></span>
@@ -229,7 +229,7 @@
     <section id="adminStudentDetails" class="admin-card" hidden>
         <div class="admin-card-heading">
             <div>
-                <h2 id="detailStudentName">Öğrenci bilgileri</h2>
+                <h2 id="detailStudentName">Öğrenci Bilgileri</h2>
             </div>
             <button id="closeStudentDetails" class="secondary-button" type="button">Kapat</button>
         </div>
@@ -237,7 +237,7 @@
         <p id="detailMessage" class="form-message" role="status"></p>
 
         <details id="referenceComparisonSection" class="document-report">
-            <summary>Kayıtlı öğrenci ve CSV referansı</summary>
+            <summary>Kayıtlı Öğrenci ve CSV Referansı</summary>
             <div class="document-report-content">
             <p id="referenceComparisonSummary" role="status"></p>
             <button id="referenceComparisonToggle" class="secondary-button" type="button" hidden>Tüm alanları göster</button>
@@ -251,7 +251,7 @@
         </details>
 
         <details id="documentComparisonSection" class="document-report">
-            <summary>Ek-16 belgesi ve öğrenci formu</summary>
+            <summary>Ek-16 Belgesi ve Öğrenci Formu</summary>
             <div class="document-report-content">
             <p id="documentComparisonSummary" role="status"></p>
             <p><a id="documentFileLink" class="secondary-button" target="_blank" rel="noopener" hidden>Yüklenen Ek-16 belgesini aç</a></p>
@@ -270,7 +270,7 @@
             @Html.AntiForgeryToken()
             <input id="adminStudentId" name="studentId" type="hidden" />
             <details id="adminStudentEdit" class="document-report">
-                <summary>Kayıtlı öğrenci bilgilerini düzenle</summary>
+                <summary>Kayıtlı Öğrenci Bilgilerini Düzenle</summary>
                 <div class="document-report-content form-section">
                 <div class="form-grid two-columns">
                     <div class="form-group"><label for="adminFirstName">Ad</label><input id="adminFirstName" name="FirstName" required /></div>
@@ -299,7 +299,7 @@
                     <div class="form-group"><label for="adminInternshipEnd">Staj bitişi</label><input id="adminInternshipEnd" name="InternshipEndDate" type="date" lang="tr" /></div>
                     <div class="form-group"><label for="adminWeekend">Hafta sonu çalışma izni</label><select id="adminWeekend" name="Workplace.Weekend" required><option value="">Seçiniz</option><option value="E">Evet</option><option value="H">Hayır</option></select></div>
                     <fieldset class="form-group full-width weekday-group">
-                        <legend>Haftalık staj günleri</legend>
+                        <legend>Haftalık Staj Günleri</legend>
                         <div class="weekday-options">
                             <label><input name="InternshipDays" type="checkbox" value="monday" /> Pazartesi</label>
                             <label><input name="InternshipDays" type="checkbox" value="tuesday" /> Salı</label>
@@ -322,9 +322,9 @@
             </div>
             <div class="admin-detail-actions">
                 <button id="retryGoogleForm" class="secondary-button" type="button" disabled>Google Form gönderimini tekrar dene</button>
-                <button id="approveStudentProfile" class="secondary-button" type="button" disabled>Formu onayla</button>
+                <button id="approveStudentProfile" class="primary-button success-button" type="button" disabled>Formu onayla</button>
                 <button id="requestProfileCorrection" class="secondary-button" type="button" disabled>Düzeltme iste</button>
-                <button id="completeAdminDocument" class="secondary-button" type="button">Tamamlandı olarak işaretle</button>
+                <button id="completeAdminDocument" class="primary-button success-button" type="button">Tamamlandı olarak işaretle</button>
                 <button id="deleteAdminDocument" class="secondary-button danger-button" type="button" disabled>Belgeyi sil</button>
             </div>
         </form>

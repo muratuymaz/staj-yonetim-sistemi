@@ -26,12 +26,12 @@
             <div class="panel-heading">
                 <div>
                     <p class="section-kicker">EK-16 BİLGİ FORMU</p>
-                    <h2>Öğrenci bilgileri</h2>
+                    <h2>Öğrenci Bilgileri</h2>
                 </div>
             </div>
 
             <div class="form-section">
-                <h3>Kimlik ve öğrenci bilgileri</h3>
+                <h3>Kimlik ve Öğrenci Bilgileri</h3>
 
                 <div class="form-grid two-columns">
                     <div class="form-group">
@@ -77,7 +77,7 @@
             </div>
 
             <div class="form-section">
-                <h3>İletişim ve adres</h3>
+                <h3>İletişim ve Adres</h3>
 
                 <div class="form-grid two-columns">
                     <div class="form-group full-width">
@@ -100,7 +100,7 @@
             </div>
 
             <div class="form-section">
-                <h3>Staj yapılan işyeri</h3>
+                <h3>Staj Yapılan İşyeri</h3>
                 <div class="form-grid two-columns">
                     <div class="form-group"><label for="workplaceName">İşyeri adı</label><input id="workplaceName" name="Workplace.Name" /></div>
                     <div class="form-group"><label for="workplaceSector">Hizmet alanı</label><input id="workplaceSector" name="Workplace.Sector" /></div>
@@ -116,7 +116,7 @@
                 </div>
             </div>
             <div class="form-section">
-                <h3>İşveren veya yetkili</h3>
+                <h3>İşveren veya Yetkili</h3>
                 <div class="form-grid two-columns">
                     <div class="form-group"><label for="contactName">Ad soyad</label><input id="contactName" name="Workplace.ContactName" /></div>
                     <div class="form-group"><label for="contactTitle">Görev / unvan</label><input id="contactTitle" name="Workplace.ContactTitle" /></div>
@@ -126,7 +126,7 @@
             </div>
 
             <div class="form-section">
-                <h3>Google Form bağlantısı</h3>
+                <h3>Google Form Bağlantısı</h3>
                 <div class="form-group">
                     <label for="googleFormUrl">Staj evrağı teslim formu bağlantısı</label>
                     <input id="googleFormUrl" name="GoogleFormUrl" type="url" placeholder="https://docs.google.com/forms/..." />
@@ -134,7 +134,7 @@
             </div>
 
             <div class="form-section">
-                <h3>Staj ve sağlık bilgileri</h3>
+                <h3>Staj ve Sağlık Bilgileri</h3>
 
                 <div class="form-grid two-columns">
                     <div class="form-group">
@@ -194,8 +194,8 @@
             </div>
         </section>
         <div class="form-actions">
-            <p id="profileFormMessage" class="form-message" role="status"></p>
             <button class="primary-button" type="submit">Bilgi Formunu Kaydet</button>
+            <p id="profileFormMessage" class="form-message" role="status"></p>
         </div>
     </form>
 
@@ -208,7 +208,7 @@
         <section class="panel-card upload-card">
             <div>
                 <p class="section-kicker">STAJ EVRAĞI</p>
-                <h2>Ek-16 evrakı</h2>
+                <h2>Ek-16 Evrakı</h2>
                 <div id="documentDeadline" hidden>
                     <small class="field-hint">Önerilen teslim tarihi (en geç): <strong id="documentDeadlineDate"></strong></small>
                 </div>
@@ -221,7 +221,7 @@
                 <button class="primary-button upload-button" type="submit" disabled>Ek-16'yı Yükle</button>
                 <p id="documentUploadMessage" class="form-message" role="status">Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.</p>
                 <div class="document-approval-actions">
-                    <button id="confirmDocumentUpload" class="primary-button" type="button" hidden>Onayla ve Admine Gönder</button>
+                    <button id="confirmDocumentUpload" class="primary-button success-button" type="button" hidden>Onayla ve Admine Gönder</button>
                     <button id="cancelDocumentUpload" class="secondary-button" type="button" hidden>Belgeyi İptal Et</button>
                 </div>
             </div>
@@ -229,7 +229,7 @@
     </form>
 
     <details id="documentReport" class="panel-card student-document-report" hidden>
-        <summary>Belge kontrol sonucu</summary>
+        <summary>Belge Kontrol Sonucu</summary>
         <div class="student-document-report-content">
         <div class="table-wrapper">
             <table class="admin-table">
@@ -237,7 +237,7 @@
                 <tbody id="documentReportRows"></tbody>
             </table>
         </div>
-        <h3>Onay, imza ve kaşe kontrolleri</h3>
+        <h3>Onay, İmza ve Kaşe Kontrolleri</h3>
         <ul id="documentRuleList"></ul>
         </div>
     </details>

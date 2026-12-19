@@ -171,7 +171,7 @@ textarea::placeholder {
 /* Panel sayfalarının ortak yerleşimi */
 .dashboard-page {
     width: 100%;
-    max-width: 980px;
+    max-width: 1180px;
     margin: 0 auto;
 }
 
@@ -210,14 +210,21 @@ textarea::placeholder {
 
 .form-actions {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: flex-end;
-    gap: 16px;
+    gap: 12px;
     margin-bottom: 24px;
 }
 
+.form-actions .primary-button {
+    width: auto;
+    min-width: 240px;
+    padding: 13px 28px;
+}
+
 .form-actions .form-message {
-    margin: 0 auto 0 0;
+    margin: 0;
+    text-align: center;
 }
 
 .panel-heading {
@@ -325,8 +332,10 @@ textarea:focus {
 
 .weekday-group legend {
     margin-bottom: 10px;
+    padding: 0;
+    color: #374151;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
 }
 
 .weekday-options {
@@ -345,7 +354,11 @@ textarea:focus {
 }
 
 .weekday-options input {
-    width: auto;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #2563eb;
+    cursor: pointer;
 }
 
 .secondary-button {
@@ -372,10 +385,39 @@ textarea:focus {
     gap: 24px;
 }
 
+/* Yükleme alanının buton gizlendiğinde daralmaması için sağ sütunu genişletme */
+.upload-card > div:last-child {
+    flex: 1;
+    max-width: 720px;
+}
+
 .upload-button {
+    display: block;
     width: auto;
     min-width: 150px;
+    margin: 16px auto 0;
+}
+
+/* Belge yükleme mesajını ve onay butonlarını aynı hizada gösterme */
+.upload-card .form-message {
+    margin: 14px 0 0;
+    text-align: center;
+}
+
+.document-approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
     margin-top: 16px;
+}
+
+.document-approval-actions .primary-button,
+.document-approval-actions .secondary-button {
+    width: auto;
+    min-width: 150px;
+    padding: 13px 20px;
+    font-size: 15px;
 }
 
 /* Öğrenci panelindeki belge kontrol sonucunu açılır alanda gösterme */
@@ -434,6 +476,7 @@ textarea:focus {
 .file-dropzone {
     display: flex;
     min-height: 108px;
+    margin: 0;
     align-items: center;
     justify-content: center;
     flex-direction: column;
@@ -562,7 +605,7 @@ textarea:focus {
 /* Kayıtlı öğrenci listesi için sekme ve filtre alanları */
 .student-filters {
     display: grid;
-    gap: 16px;
+    gap: 24px;
     margin-bottom: 20px;
 }
 
@@ -587,6 +630,12 @@ textarea:focus {
 
 .ek17-toolbar[hidden] {
     display: none;
+}
+
+.ek17-toolbar .primary-button {
+    width: auto;
+    min-width: 220px;
+    padding: 13px 24px;
 }
 
 .ek17-toolbar p {
@@ -644,12 +693,15 @@ textarea:focus {
 .admin-detail-actions {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 10px;
     margin-top: 20px;
 }
 
 .admin-detail-actions .primary-button {
     width: auto;
+    min-width: 200px;
+    padding: 13px 24px;
 }
 
 /* Öğrenci detayındaki bölümler arasındaki boşlukları düzenleme */
@@ -685,16 +737,19 @@ textarea:focus {
 }
 
 .table-search-label {
+    display: inline;
     margin: 0;
     font-size: inherit;
 }
 
 .table-search-input {
-    display: block;
-    width: 150px;
-    margin-top: 6px;
-    padding: 6px 8px;
+    display: inline-block;
+    width: 140px;
+    height: 30px;
+    margin: 0 0 0 8px;
+    padding: 0 8px;
     font-size: 12px;
+    vertical-align: middle;
 }
 
 .admin-table {
@@ -804,6 +859,11 @@ textarea:focus {
         flex-direction: column;
     }
 
+    .upload-card > div:last-child {
+        width: 100%;
+        max-width: none;
+    }
+
     .two-columns {
         grid-template-columns: 1fr;
     }
@@ -847,4 +907,108 @@ textarea:focus {
 
 .message-dialog h3 {
     margin-top: 0;
+}
+
+/* Tablolarda okunabilirlik: sayılar ve kimlik numaraları aynı genişlikte görünsün */
+table {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+th {
+    color: #475569;
+    font-weight: 600;
+}
+
+/* Mühendis bölümü kutuları da iki sütunda dursun */
+#engineerDepartments:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 18px;
+}
+
+@media (max-width: 640px) {
+    .two-columns,
+    #engineerDepartments:not([hidden]) {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* Onayla ilgili butonları yeşil gösterme */
+.success-button {
+    border: 0;
+    color: #ffffff;
+    background: #16a34a;
+}
+
+.success-button:hover {
+    background: #15803d;
+}
+
+/* Kullanılamayan butonların tıklanabilir görünmemesi */
+button:disabled,
+.primary-button:disabled,
+.secondary-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.primary-button:disabled:hover {
+    background: #2563eb;
+}
+
+.success-button:disabled:hover {
+    background: #16a34a;
+}
+
+/* Kilitli alanların hepsini aynı şekilde gösterme */
+input:disabled,
+select:disabled,
+textarea:disabled {
+    color: #475569;
+    -webkit-text-fill-color: #475569;
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    opacity: 1;
+    cursor: not-allowed;
+}
+
+/* Bilgi mesajlarını hata renginden ayırma */
+.form-message.info-message {
+    color: #475569;
+}
+
+.form-message.success-message {
+    color: #166534;
+}
+
+/* Admin tablolarında yana kaydırma çubuğunu her zaman gösterme */
+.reference-table-wrapper,
+.registered-table-wrapper {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.reference-table-wrapper::-webkit-scrollbar,
+.registered-table-wrapper::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+.reference-table-wrapper::-webkit-scrollbar-track,
+.registered-table-wrapper::-webkit-scrollbar-track {
+    background: #f1f5f9;
+}
+
+.reference-table-wrapper::-webkit-scrollbar-thumb,
+.registered-table-wrapper::-webkit-scrollbar-thumb {
+    border: 2px solid #f1f5f9;
+    border-radius: 6px;
+    background: #94a3b8;
+}
+
+/* Gizlenen alanların display kuralı olan sınıflarda da görünmemesini sağlama */
+[hidden] {
+    display: none !important;
 }

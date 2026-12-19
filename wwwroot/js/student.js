@@ -141,6 +141,13 @@ async function loadDocumentReport() {
     }
 }
 
+// Mesajı verilen renk sınıfıyla gösterme, sınıf yoksa hata rengi kalır
+function setStatusMessage(element, text, className) {
+    element.textContent = text;
+    element.classList.remove("success-message", "info-message");
+    if (className) element.classList.add(className);
+}
+
 // Kaydedilmiş bir değeri form alanına aktarma
 function setProfileValue(name, value) {
     const input = profileForm.querySelector(`[name='${name}']`);
@@ -219,23 +226,25 @@ async function loadSavedProfile() {
             input.disabled = isCompleted || input.parentElement.hidden;
         });
 
-        documentUploadMessage.textContent = canUploadDocument
-            ? "Formunuz onaylandı. Ek-16 belgenizi yükleyebilirsiniz."
-            : isCompleted
-                ? "Başvurunuz tamamlandı. Öğrenci tarafından değişiklik yapılamaz."
-                : "Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.";
+        // Durum mesajlarını hata olmadıkları için yeşil veya gri gösterme
+        if (canUploadDocument)
+            setStatusMessage(documentUploadMessage, "Formunuz onaylandı. Ek-16 belgenizi yükleyebilirsiniz.", "success-message");
+        else if (isCompleted)
+            setStatusMessage(documentUploadMessage, "Başvurunuz tamamlandı. Öğrenci tarafından değişiklik yapılamaz.", "success-message");
+        else
+            setStatusMessage(documentUploadMessage, "Bilgi formu admin tarafından onaylandıktan sonra belge yükleyebilirsiniz.", "info-message");
 
         if (isCompleted) {
-            profileFormMessage.textContent = "Başvurunuz tamamlandı. Bilgileriniz artık değiştirilemez.";
+            setStatusMessage(profileFormMessage, "Başvurunuz tamamlandı. Bilgileriniz artık değiştirilemez.", "success-message");
         } else if (savedProfile.profileStatus === "Reviewing") {
-            profileFormMessage.textContent = "Bilgi formunuz admin incelemesinde.";
+            setStatusMessage(profileFormMessage, "Bilgi formunuz admin incelemesinde.", "info-message");
         } else if (savedProfile.profileStatus === "Approved") {
-            profileFormMessage.textContent = "Bilgi formunuz admin tarafından onaylandı.";
+            setStatusMessage(profileFormMessage, "Bilgi formunuz admin tarafından onaylandı.", "success-message");
         } else if (savedProfile.profileStatus === "NeedsCorrection") {
-            profileFormMessage.textContent = "Bilgi formunuzda düzeltme bekleniyor.";
+            setStatusMessage(profileFormMessage, "Bilgi formunuzda düzeltme bekleniyor.", null);
         }
     } catch {
-        // Profil bilgisi henüz oluşturulmadıysa form boş olarak açılır.
+        // Profil bilgisi yoksa form boş açılır
     }
 }
 
@@ -247,7 +256,7 @@ if (profileForm && profileFormMessage) {
     profileForm.addEventListener("submit", async function (event) {
         event.preventDefault();
         profileFormMessage.textContent = "";
-        profileFormMessage.classList.remove("success-message");
+        profileFormMessage.classList.remove("success-message", "info-message");
 
         // Geçersiz Google Form bağlantısında formu göndermeden pop-up uyarı gösterme
         const googleFormUrl = profileForm.querySelector("[name='GoogleFormUrl']").value.trim();
@@ -299,7 +308,7 @@ if (profileForm && profileFormMessage) {
             try {
                 result = responseBody ? JSON.parse(responseBody) : null;
             } catch {
-                // Doğrulama hataları mevcut akışta düz metin olarak döner.
+                // Doğrulama hataları düz metin olarak döner
             }
 
             // Sunucu bazı mesajları {"message": ...} yerine düz metin olarak döndürür
@@ -375,6 +384,7 @@ if (profileForm && profileFormMessage) {
         }
 
         button.disabled = true;
+        documentUploadMessage.classList.remove("success-message", "info-message");
         documentUploadMessage.textContent = "Belge yükleniyor...";
 
         try {
@@ -389,7 +399,7 @@ if (profileForm && profileFormMessage) {
             try {
                 result = responseText ? JSON.parse(responseText) : null;
             } catch {
-                // Hata yanıtı düz metin olarak gösterilir.
+                // Hata yanıtı düz metin olarak gösterilir
             }
 
             if (!response.ok) {
@@ -400,6 +410,7 @@ if (profileForm && profileFormMessage) {
             }
 
             documentUploadMessage.textContent = result?.message || responseText || "Ek-16 belgesi yüklendi.";
+            documentUploadMessage.classList.toggle("success-message", result?.awaitingStudentApproval === true);
             uploadToken = result?.uploadToken || "";
             fileInput.value = "";
             showUploadComparison(result?.fieldComparisons);
@@ -415,14 +426,17 @@ if (profileForm && profileFormMessage) {
 
     confirmDocumentUpload.addEventListener("click", async function () {
         confirmDocumentUpload.disabled = true;
+        documentUploadMessage.classList.remove("success-message", "info-message");
         documentUploadMessage.textContent = "Belge kaydediliyor...";
         try {
             const { response, responseText, result } = await postDocumentAction("/Student/ConfirmDocumentUpload");
             documentUploadMessage.textContent = result?.message || responseText || "Belge gönderilemedi.";
+            documentUploadMessage.classList.toggle("success-message", response.ok);
             if (response.ok) {
                 confirmDocumentUpload.hidden = true;
                 cancelDocumentUpload.hidden = true;
-                await loadDocumentReport();
+                // Belge gönderildikten sonra rapor yüklenemezse gönderim hatası gösterilmez
+                await loadDocumentReport().catch(() => {});
             } else if (result?.pendingUploadRemoved) {
                 confirmDocumentUpload.hidden = true;
                 cancelDocumentUpload.hidden = true;
@@ -434,6 +448,7 @@ if (profileForm && profileFormMessage) {
             }
         } catch {
             documentUploadMessage.textContent = "Belge gönderilirken bağlantı hatası oluştu.";
+            documentUploadMessage.classList.remove("success-message", "info-message");
         } finally {
             confirmDocumentUpload.disabled = false;
         }
@@ -441,6 +456,7 @@ if (profileForm && profileFormMessage) {
 
     cancelDocumentUpload.addEventListener("click", async function () {
         cancelDocumentUpload.disabled = true;
+        documentUploadMessage.classList.remove("success-message", "info-message");
         try {
             const { response, responseText, result } = await postDocumentAction("/Student/CancelDocumentUpload");
             documentUploadMessage.textContent = result?.message || responseText || "Bekleyen belge iptal edilemedi.";

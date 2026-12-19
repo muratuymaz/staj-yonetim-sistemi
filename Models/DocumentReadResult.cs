@@ -307,12 +307,32 @@ public class DocumentReadResult
     public bool? EmployerSignaturePresent { get; set; }
     public bool? EmployerStampPresent { get; set; }
 
-    // Değeri boş bırakılan alanları veritabanına kaydetmeden tutma
-    [NotMapped]
-    public List<string> EmptyFields { get; set; } = new List<string>();
+    // Belgede boş bırakılan alanların adlarını veritabanında virgülle ayrılmış olarak tutma
+    public string EmptyFieldNames { get; set; } = "";
 
-    // Başlığı okunamadığı için boşluğu kontrol edilemeyen işveren alanlarını tutma
+    // Başlığı okunamadığı için kontrol edilemeyen işveren alanlarının adlarını tutma
+    public string UncheckedEmployerFieldNames { get; set; } = "";
+
+    // Boş bırakılan alanları liste olarak kullanma
     [NotMapped]
-    public List<string> UncheckedEmployerFields { get; set; } = new List<string>();
+    public List<string> EmptyFields
+    {
+        get { return SplitNames(EmptyFieldNames); }
+        set { EmptyFieldNames = string.Join(",", value); }
+    }
+
+    // Kontrol edilemeyen işveren alanlarını liste olarak kullanma
+    [NotMapped]
+    public List<string> UncheckedEmployerFields
+    {
+        get { return SplitNames(UncheckedEmployerFieldNames); }
+        set { UncheckedEmployerFieldNames = string.Join(",", value); }
+    }
+
+    // Virgülle ayrılmış alan adlarını listeye çevirme
+    private static List<string> SplitNames(string names)
+    {
+        return names.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
 
 }

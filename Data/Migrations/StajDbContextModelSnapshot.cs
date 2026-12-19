@@ -127,6 +127,10 @@ namespace StajYonetimSistemi.Data.Migrations
                     b.Property<string>("EmployerWebsite")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EmptyFieldNames")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("EngineerCount")
                         .HasColumnType("INTEGER");
 
@@ -171,6 +175,10 @@ namespace StajYonetimSistemi.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UncheckedEmployerFieldNames")
                         .IsRequired()
                         .HasColumnType("TEXT");
 

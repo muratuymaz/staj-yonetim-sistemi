@@ -13,7 +13,7 @@
 - C# ve .NET 10
 - ASP.NET Core MVC
 - Entity Framework Core ve SQLite
-- DOCX okumak için Open XML, PDF ve görsellerden metin okumak için Google Cloud Vision
+- DOCX okumak için Open XML, PDF ve görsellerden metin, tablo ve işaret kutusu okumak için Azure AI Document Intelligence (Layout modeli)
 - PDF sayfalarını görüntülemek için PDFtoImage, dosya kontrolleri için PdfPig ve SkiaSharp
 - HTML, CSS ve JavaScript
 
@@ -29,6 +29,8 @@ Views/             HTML içeren Razor sayfaları
 wwwroot/           CSS ve JavaScript dosyaları
 Database/          Yerel SQLite veritabanı
 Uploads/Documents/ Yüklenen belgeler
+Templates/         Ek-17 Excel şablonu
+keys/              Yerel API anahtarları (Git'e eklenmez)
 ```
 
 `Database` klasörü kurulumda oluşturulur, `Uploads/Documents` klasörü belge yüklenirken oluşturulur.
@@ -41,7 +43,7 @@ Projede nesne yönelimli programlamanın dört temel prensibinden yararlanılmı
 
 `Models/Student.cs` içindeki `Student` sınıfı, `User` sınıfından türetilmiştir. Böylece öğrenci, `User` içinde tanımlanan kullanıcı adı, e-posta, şifre hash'i ve rol gibi hesap bilgilerini kullanır. Öğrenci numarası, ad soyad ve bölüm gibi ek bilgiler `Student` sınıfında tutulur. `Data/StajDbContext.cs` içinde ortak kullanıcı bilgileri ve öğrenciye özel bilgiler ayrı tablolara eşlenmiştir.
 
-`Services/DocumentReaders.cs` dosyasında `PdfDocumentReader` ve `WordDocumentReader` sınıfları da ortak `DocumentReader` sınıfından türetilmiştir.
+`Services/DocumentReaders.cs` dosyasında `WordDocumentReader`, `PdfDocumentReader` ve `ImageDocumentReader` sınıfları da ortak `DocumentReader` sınıfından türetilmiştir.
 
 ### Kapsülleme
 
@@ -51,13 +53,23 @@ Projede nesne yönelimli programlamanın dört temel prensibinden yararlanılmı
 
 ### Soyutlama
 
-`Services/DocumentReaders.cs` içindeki soyut `DocumentReader` sınıfı, belge okuyucuları için `ReadText` adlı ortak işlemi tanımlar. İşlemin içeriği bu sınıfta yazılmaz, PDF ve Word dosyalarının nasıl okunacağı ilgili okuyucu sınıflarında belirlenir.
+`Services/DocumentReaders.cs` içindeki soyut `DocumentReader` sınıfı, belge okuyucuları için soyut `Extensions` özelliğini ve `ReadAsync` metodunu tanımlar. Ortak `CanRead` metodu okuyucunun bir uzantıyı okuyup okuyamadığını söyler. `ReadAsync` metodunun içeriği bu sınıfta yazılmaz; Word, PDF ve görsel dosyalarının nasıl okunacağı ilgili okuyucu sınıflarında belirlenir.
 
 ### Çok biçimlilik
 
-`PdfDocumentReader` ve `WordDocumentReader`, ortak `ReadText` işlemini kendi dosya türlerine göre uygular. Bunlar sınıf yapısındaki çok biçimliliğe örnektir; güncel yükleme akışında PDF metni için `PdfDocumentReader` kullanılmaz.
+Üç okuyucu ortak `ReadAsync` metodunu kendi dosya türlerine göre uygular: `WordDocumentReader` DOCX dosyasını internete göndermeden Open XML ile okur, `PdfDocumentReader` PDF sayfalarını görsele çevirip Azure'a gönderir, `ImageDocumentReader` görseli doğrudan Azure'a gönderir.
 
-`Services/DocumentReaderService.cs`, yüklenen DOCX dosyalarını Word okuyucusuna, PDF ve görselleri ise Cloud Vision okuyucusuna yönlendirir. Bu servis `Controllers/StudentController.cs` içindeki belge yükleme işleminde kullanılır. Vision akışı, bu iki okuyucuyu ortak `DocumentReader` türü üzerinden çağırmamaktadır.
+`Services/DocumentReaderService.cs`, okuyucuları `List<DocumentReader>` içinde ortak türde tutar ve dosyanın uzantısını okuyabilen okuyucunun `ReadAsync` metodunu çağırır. Hangi okuyucunun çalışacağı çalışma anında belirlenir. Bu servis `Controllers/StudentController.cs` içindeki belge yükleme işleminde kullanılır.
+
+Doğrulama kuralları da aynı yapıdadır. `Services/DocumentRules.cs` içindeki soyut `DocumentRule` sınıfı ortak `Check` metodunu tanımlar; `AcademicYearRule`, `SubmissionDeadlineRule`, `EmployerSectionRule`, `EmployerSignatureRule`, `EmployerStampRule` ve `EngineerCountRule` bu metodu kendi kuralına göre uygular. Öğrenci ve danışman onay kısmı kuralları ortak `EmptyApprovalAreaRule` sınıfından türeyen `StudentApprovalRule` ve `AdvisorApprovalRule` sınıflarıdır; böylece iki kademeli kalıtım da gösterilir. `DocumentFieldComparisonService` kuralları `List<DocumentRule>` içinde tutar ve hepsini ortak `Check` metoduyla çalıştırır.
+
+## Belge okuma akışı
+
+1. `AzureDocumentReaderService`, görseli Azure Document Intelligence'ın Layout modeline gönderir. Azure sayfadaki kelimeleri konumlarıyla, tabloları hücre hücre ve işaret kutularını döndürür.
+2. `Ek16TableReader`, tablo hücrelerinde Ek-16 başlıklarını tanır ve her başlığı sağındaki hücreyle eşleyip "BAŞLIK: değer" satırları üretir.
+3. `Ek16FieldExtractor` bu satırlardan alanları ayıklar. Sağlık yardımı seçeneği Azure'un işaret kutularından alınır.
+4. `ApprovalAreaChecker`, kelime konumlarından öğrenci ve danışman onay kutularını ve işveren imza alanını bulur; piksellere bakarak onay kutularının boş olup olmadığını, imza ve kaşe bulunup bulunmadığını kontrol eder.
+5. `DocumentFieldComparisonService`, okunan değerleri öğrenci formu ve CSV referansıyla karşılaştırır ve şartnamedeki kuralları uygular.
 
 ## Kurulum ve çalıştırma
 
@@ -93,7 +105,7 @@ Bilgisayarınızda **.NET 10 SDK** kurulu olmalıdır. Komutları projenin `.csp
 
 SQLite veritabanı her geliştiricinin bilgisayarında yerel olarak oluşur.
 
-PDF ve görsellerin okunması için Cloud Vision API erişimi ve yerel Google hizmet hesabı kimlik dosyası gerekir. Dosyanın yolu `GoogleCloudVision:CredentialsPath` ayarıyla belirtilir; kimlik dosyası Git'e eklenmez.
+PDF ve görsellerin okunması için bir Azure AI Document Intelligence kaynağı gerekir. Kaynağın adresi ilk satırda, anahtarı ikinci satırda olacak şekilde `keys/azure-docintel.txt` dosyasına yazılır. Dosyanın yolu `AzureDocumentIntelligence:KeyPath` ayarıyla değiştirilebilir; `keys` klasörü Git'e eklenmez. Ek-17 üretimi için `Templates/Ek17.xlsx` şablonu gerekir.
 
 ## Test kullanıcıları
 

@@ -2,7 +2,7 @@ namespace StajYonetimSistemi.Services;
 
 public class InternshipDayCalculator
 {
-    // Yıllara göre Ramazan Bayramı'nın ilk günü
+    // Yıllara göre Ramazan Bayramı'nın ilk gününü tutma
     private static readonly Dictionary<int, DateTime> RamadanHolidays = new Dictionary<int, DateTime>
     {
         { 2025, new DateTime(2025, 3, 30) },
@@ -13,7 +13,7 @@ public class InternshipDayCalculator
         { 2030, new DateTime(2030, 2, 4) }
     };
 
-    // Yıllara göre Kurban Bayramı'nın ilk günü
+    // Yıllara göre Kurban Bayramı'nın ilk gününü tutma
     private static readonly Dictionary<int, DateTime> SacrificeHolidays = new Dictionary<int, DateTime>
     {
         { 2025, new DateTime(2025, 6, 6) },

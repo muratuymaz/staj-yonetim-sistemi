@@ -5,10 +5,10 @@ namespace StajYonetimSistemi.Services;
 
 public static class StudentProfileValidator
 {
-    // Şartname 6.1: telefon "+90 xxx xxx xx xx" biçiminde olmalı
+    // Şartname 6.1: telefon biçimini "+90 xxx xxx xx xx" olarak tanımlama
     private static readonly Regex PhonePattern = new Regex(@"^\+90 \d{3} \d{3} \d{2} \d{2}$");
 
-    // Şartname 6.1: adresin parçaları ve bulunmaları gereken sıra
+    // Şartname 6.1: adresin parçalarını ve sırasını tanımlama
     private static readonly string[] AddressParts =
     {
         @"\b(Mah\.?|Mahalle|Mahallesi)(?![\p{L}])",
@@ -41,7 +41,7 @@ public static class StudentProfileValidator
         return null;
     }
 
-    // Şartname 6.1: telefon ve adres biçimini kontrol etme, öğrenci ve admin kaydında kullanılır
+    // Şartname 6.1: öğrenci ve admin kaydında telefon ve adres biçimini kontrol etme
     public static string? ValidatePhoneAndAddress(StudentProfileForm form)
     {
         string? phoneError = ValidatePhones(form);
@@ -54,8 +54,7 @@ public static class StudentProfileValidator
         return null;
     }
 
-    // Öğrenci telefonunu zorunlu, işyeri ve yetkili telefonlarını doluysa "+90 xxx xxx xx xx" biçiminde kontrol etme
-    // Faks boş bırakılabilir, doluysa aynı biçimde olmalı
+    // Telefonları "+90 xxx xxx xx xx" biçiminde kontrol etme, boş faksı kabul etme
     private static string? ValidatePhones(StudentProfileForm form)
     {
         if (!PhonePattern.IsMatch(form.PhoneNumber))

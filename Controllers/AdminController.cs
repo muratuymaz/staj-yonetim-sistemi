@@ -222,7 +222,7 @@ namespace StajYonetimSistemi.Controllers
             return Ok(new { message = "Form düzeltme için öğrenciye geri gönderildi." });
         }
 
-        // Adminin öğrenci profilini ve son belgedeki staj bilgilerini güncellemesi
+        // Öğrenci profilini ve son belgedeki staj bilgilerini admin olarak güncelleme
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveStudent(
@@ -252,7 +252,7 @@ namespace StajYonetimSistemi.Controllers
             if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
                 return BadRequest("Kimlik numarasını uyruk seçimine göre kontrol edin.");
 
-            // Telefon "+90 xxx xxx xx xx" ve adres sırası kontrolü (şartname 6.1)
+            // Telefon ve adres biçimini kontrol etme (şartname 6.1)
             string? formatError = StudentProfileValidator.ValidatePhoneAndAddress(form);
             if (formatError != null)
                 return BadRequest(formatError);
@@ -401,7 +401,7 @@ namespace StajYonetimSistemi.Controllers
             return Ok(new { message = "Ek-16 belgesi silindi." });
         }
 
-        // Ek-16 dosyasını admin için açma, PDF ve görseller tarayıcıda, DOCX indirilerek açılır
+        // Ek-16 dosyasını admin için açma, DOCX dosyasını indirme
         [HttpGet]
         public async Task<IActionResult> DocumentFile(int documentId, CancellationToken cancellationToken)
         {

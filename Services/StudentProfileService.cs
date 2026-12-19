@@ -62,7 +62,7 @@ public static class StudentProfileService
         if (attemptedDay <= deadline.Value)
             return null;
 
-        // Önerilen teslim tarihi geçtiyse bugün teslim edilirse stajın en erken başlayabileceği tarihi önerme
+        // Teslim tarihi geçtiyse stajın en erken başlayabileceği tarihi önerme
         string deadlineText = deadline.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         string earliestStartText = attemptedDay.AddDays(DocumentSubmissionLeadDays).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         return $"Ek-16, staj başlangıcından en az {DocumentSubmissionLeadDays} gün önce teslim edilmelidir. " +

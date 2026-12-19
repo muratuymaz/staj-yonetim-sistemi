@@ -209,8 +209,7 @@ namespace StajYonetimSistemi.Controllers
             return Ok("Çıkış yapıldı.");
         }
 
-        // Başarısız giriş denemesini kaydetme
-        // Hesap bulunamadığında userId değerini boş bırakma
+        // Başarısız giriş denemesini kaydetme, hesap yoksa userId'yi boş bırakma
         private void RecordFailedLogin(string userName, Nullable<int> userId, string reason)
         {
             LoginAttempt attempt = new LoginAttempt();

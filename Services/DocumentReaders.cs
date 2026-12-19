@@ -3,11 +3,10 @@ using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace StajYonetimSistemi.Services;
 
-// Belge okuyucularının ortak işlemini tanımlama
-// Her okuyucu kendi dosya türünü farklı yöntemle okur ama hepsi aynı ReadAsync metoduyla çağrılır
+// Belge okuyucularının ortak ReadAsync işlemini tanımlama
 public abstract class DocumentReader
 {
-    // Okuyucunun okuyabildiği dosya uzantıları
+    // Okuyucunun okuyabildiği dosya uzantılarını tutma
     public abstract string[] Extensions { get; }
 
     // Dosyayı okuyup metni ve görüntü kontrollerinin sonucunu döndürme
@@ -31,7 +30,7 @@ public class WordDocumentReader : DocumentReader
     // DOCX metnini ve işveren imza hücresindeki resmi okuma
     public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
     {
-        // DOCX'te imza ancak eklenmiş bir resim olarak bulunabilir, kaşe imzadan ayırt edilemez
+        // DOCX'te imzayı eklenmiş resimden bulma, kaşeyi imzadan ayırmama
         DocumentTextResult result = new DocumentTextResult
         {
             Text = ReadText(filePath),
@@ -65,7 +64,7 @@ public class WordDocumentReader : DocumentReader
         return string.Join(Environment.NewLine, lines);
     }
 
-    // "İmza / Kaşe" yazan hücrede veya aynı satırdaki sonraki hücrelerde resim arama, hücre yoksa null döndürme
+    // "İmza / Kaşe" hücresinde veya aynı satırda resim arama
     private static bool? HasSignatureImage(string filePath)
     {
         using WordprocessingDocument document = WordprocessingDocument.Open(filePath, false);

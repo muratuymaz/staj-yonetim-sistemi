@@ -6,7 +6,7 @@ public static class FieldComparisonStatus
     public const string Match = "match";
     public const string Mismatch = "mismatch";
     public const string Unreadable = "unreadable";
-    // Belgede başlık var ama değer boş bırakılmış
+    // Başlığı olup değeri boş bırakılan alanı işaretleme
     public const string DocumentEmpty = "documentEmpty";
     public const string FormValueMissing = "formValueMissing";
     public const string CalculationUnavailable = "calculationUnavailable";

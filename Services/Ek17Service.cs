@@ -11,7 +11,7 @@ namespace StajYonetimSistemi.Services;
 // Tamamlanan başvurulardan Ek-17 staj başvuru listesini Excel olarak hazırlama
 public class Ek17Service
 {
-    // Şablonda öğrenci satırları 6. satırdan başlar ve 17 satır yer vardır
+    // Şablondaki öğrenci satırlarının başlangıcını ve sayısını belirleme
     private const int FirstStudentRow = 6;
     private const int MaxStudentCount = 17;
 
@@ -35,7 +35,7 @@ public class Ek17Service
         await CheckLatestDocumentsAsync(documents, cancellationToken);
         List<Student> students = await LoadStudentsAsync(documents, cancellationToken);
 
-        // Şablonun kopyasını bellekte açıp üzerine yazma, şablon dosyası değişmez
+        // Şablon dosyasını değiştirmeden kopyasını bellekte açıp üzerine yazma
         byte[] templateBytes = await ReadTemplateAsync(cancellationToken);
         using MemoryStream output = new MemoryStream();
         output.Write(templateBytes, 0, templateBytes.Length);
@@ -93,7 +93,7 @@ public class Ek17Service
         return documents;
     }
 
-    // Her öğrenciden yalnızca bir belge seçildiğini ve bunun öğrencinin son belgesi olduğunu kontrol etme
+    // Her öğrenciden yalnızca son belgenin seçildiğini kontrol etme
     private async Task CheckLatestDocumentsAsync(List<Document> documents, CancellationToken cancellationToken)
     {
         List<int> studentIds = new List<int>();
@@ -260,8 +260,7 @@ public class Ek17Service
         return string.Join(", ", parts);
     }
 
-    // Başlıktaki noktalı yerlere bölüm adını ve öğretim dönemini yazma
-    // Seçilen öğrenciler farklı bölüm veya dönemdeyse o kısmı şablondaki gibi boş bırakma
+    // Başlığa bölümü ve dönemi yazma, öğrenciler farklıysa boş bırakma
     private static void WriteHeader(SheetData sheetData, List<Student> students)
     {
         List<string> departments = new List<string>();
@@ -276,7 +275,7 @@ public class Ek17Service
                 academicYears.Add(academicYear);
         }
 
-        // Şablonda "MÜHENDİSLİĞİ BÖLÜMÜ" yazılı olduğu için bölüm adının sonundaki "MÜHENDİSLİĞİ"ni atma
+        // Şablonda yazdığı için bölüm adının sonundaki "MÜHENDİSLİĞİ"ni atma
         if (departments.Count == 1 && departments[0] != "")
         {
             string departmentName = Regex.Replace(departments[0], @"\s*MÜHENDİSLİĞİ\s*$", "");
@@ -289,7 +288,7 @@ public class Ek17Service
         }
     }
 
-    // Tarihi gün.ay.yıl biçiminde yazma (Google Form da aynı biçimi kullanır)
+    // Tarihi Google Form ile aynı gün.ay.yıl biçiminde yazma
     public static string FormatDate(DateTime? value)
     {
         if (value == null || value.Value == DateTime.MinValue)

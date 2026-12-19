@@ -33,7 +33,7 @@ builder.Services.AddScoped<PasswordService>();
 builder.Services.AddScoped<DocumentFileValidator>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<StudentDocumentFileService>();
-// Belge okuyucularını ortak okuma servisine istek kapsamında sağlar.
+// Belge okuyucularını ortak okuma servisine ekleme
 builder.Services.AddScoped<WordDocumentReader>();
 builder.Services.AddScoped<PdfDocumentReader>();
 builder.Services.AddScoped<ImageDocumentReader>();

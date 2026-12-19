@@ -7,17 +7,17 @@ namespace StajYonetimSistemi.Services;
 // Ek-16'da onay alanlarının boşluğunu ve işveren imza/kaşesini kontrol etme
 public class ApprovalAreaChecker
 {
-    // Onay kutularında ve imza alanında önceden basılı olan kelimeler
+    // Onay kutularında ve imza alanında basılı olan kelimeleri tanımlama
     private const string PrintedText =
         "Belge üzerindeki bilgilerin doğru olduğunu bildirir staj yapacağım firmanın iş yeri " +
         "kurallarına uyacağımı öğrencilik sıfatına yakışmayan hiçbir eylem ve fiilde " +
         "bulunmayacağıma üniversitem ve fakültem adına iyi bir çalışma sergileyeceğimi arz ederim " +
         "Tarih İmza Adı Soyadı Kaşe";
 
-    // Bir alanın dolu sayılması için gereken en az mürekkep oranı (alan pikselinin binde 2'si)
+    // Alanı dolu saymak için en az mürekkep oranını binde 2 belirleme
     private const double FilledInkRatio = 0.002;
 
-    // İmza alanında kaşe sayılması için gereken en az renkli mürekkep oranı (%4,5)
+    // Kaşe saymak için en az renkli mürekkep oranını %4,5 belirleme
     private const double ColoredStampRatio = 0.045;
 
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
@@ -66,7 +66,7 @@ public class ApprovalAreaChecker
     {
         int top = Math.Max(studentHeading.Bottom, advisorHeading.Bottom) + studentHeading.Height / 2;
 
-        // Kutuların altı "ÖNEMLİ NOT" yazısıdır, bulunamazsa sayfanın bir bölümünü alma
+        // Kutuların altını "ÖNEMLİ NOT" yazısından, bulunamazsa sayfanın bir bölümünden alma
         OcrWord? note = words
             .Where(word => Normalize(word.Text) == "ÖNEMLİ" && word.Top > top)
             .OrderBy(word => word.Top)
@@ -75,7 +75,7 @@ public class ApprovalAreaChecker
             ? note.Top - note.Height / 2
             : Math.Min(image.Height - 1, top + image.Height / 8);
 
-        // Danışman kutusu, sağ taraftaki "Adı:" yazısının biraz solundan başlar
+        // Danışman kutusunu sağdaki "Adı:" yazısının biraz solundan başlatma
         OcrWord? advisorName = words
             .Where(word => Normalize(word.Text) == "ADI" && word.Top > top && word.Top < bottom &&
                            word.Left > image.Width * 0.35)
@@ -103,7 +103,7 @@ public class ApprovalAreaChecker
         if (stampLabel == null)
             return;
 
-        // İmza hücresi "Görev / Unvanı" satırından öğrenci onayı başlığına kadar uzanır
+        // İmza hücresini "Görev / Unvanı" satırından öğrenci onayı başlığına kadar alma
         OcrWord? titleLabel = words
             .Where(word => Normalize(word.Text) == "GÖREV" && word.Left < stampLabel.Left &&
                            Math.Abs(word.Top - stampLabel.Top) < stampLabel.Height * 6)
@@ -128,7 +128,7 @@ public class ApprovalAreaChecker
             if (!IsPrinted(word.Text) && Normalize(word.Text).Length >= 3)
                 stampWords++;
         }
-        // Mavi imza alanın %3'ü kadarını kapladığı için renkli kaşe eşiği %4,5 seçildi
+        // Mavi imza alanın %3'ünü kapladığı için renkli kaşe eşiğini %4,5 seçme
         bool hasColoredStamp = MeasureColoredInk(image, signatureArea) > ColoredStampRatio;
         result.EmployerStampPresent = result.EmployerSignaturePresent == true && (stampWords >= 2 || hasColoredStamp);
     }
@@ -179,7 +179,7 @@ public class ApprovalAreaChecker
             for (int y = 0; y < height; y++)
             {
                 SKColor color = image.GetPixel(area.Left + x, area.Top + y);
-                // PDF görüntüsünde arka plan şeffaf gelebilir, şeffaf piksel mürekkep değildir
+                // PDF görüntüsündeki şeffaf pikselleri mürekkep saymama
                 ink[x, y] = color.Alpha > 128 && (color.Red + color.Green + color.Blue) / 3 < 140;
             }
         }
@@ -297,10 +297,10 @@ public class ApprovalAreaChecker
         return inside;
     }
 
-    // Kelime onay kutusunda önceden basılı bir kelime mi
+    // Kelimenin onay kutusunda basılı bir kelime olup olmadığına bakma
     private bool IsPrinted(string text)
     {
-        // Harf içermeyen OCR sonucu (ör. imza için "**") basılı yazı değildir
+        // Harf içermeyen OCR sonucunu (ör. imza için "**") basılı yazı saymama
         string normalized = Normalize(text);
         if (normalized.Length == 0)
             return false;
@@ -318,7 +318,7 @@ public class ApprovalAreaChecker
             }
         }
 
-        // OCR bazen basılı kelimeyi ikiye böler (ör. "fiilde" → "fiil" "de")
+        // OCR'ın ikiye böldüğü basılı kelimeyi de tanıma (ör. "fiil" "de")
         if (normalized.Length >= 4)
         {
             foreach (string printed in printedWords)
@@ -338,7 +338,7 @@ public class ApprovalAreaChecker
     }
 }
 
-// Onay ve imza alanı kontrolünün sonucu, null "kontrol edilemedi" demektir
+// Onay ve imza alanı kontrolünün sonucunu tutma, null kontrol edilemedi demek
 public class ApprovalAreaResult
 {
     public bool? StudentApprovalFilled { get; set; }

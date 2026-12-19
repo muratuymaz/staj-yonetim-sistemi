@@ -5,10 +5,10 @@ using SkiaSharp;
 
 namespace StajYonetimSistemi.Services;
 
-// OCR kelimelerini görüntüdeki tablo hücrelerine yerleştirip Ek-16 alanlarını "BAŞLIK: değer" satırlarına çevirme
+// OCR kelimelerini tablo hücrelerine yerleştirip "BAŞLIK: değer" satırlarına çevirme
 public static class Ek16TableReader
 {
-    // Öğrenci bölümündeki başlıklar ve çıktıda kullanılacak adları
+    // Öğrenci bölümündeki başlıkları ve çıktı adlarını tanımlama
     private static readonly Dictionary<string, string> StudentLabels = new Dictionary<string, string>
     {
         { "ADI SOYADI", "ADI SOYADI" },
@@ -21,7 +21,7 @@ public static class Ek16TableReader
         { "İKAMETGAH ADRESİ", "İKAMETGÂH ADRESİ" }
     };
 
-    // Staj yapılan yer bölümündeki başlıklar
+    // Staj yapılan yer bölümündeki başlıkları tanımlama
     private static readonly Dictionary<string, string> WorkplaceLabels = new Dictionary<string, string>
     {
         { "HİZMET ALANI", "HİZMET ALANI" },
@@ -38,13 +38,13 @@ public static class Ek16TableReader
         { "ADRES BİLGİSİ", "ADRES BİLGİSİ" }
     };
 
-    // Uzun açıklamalı başlıkların yalnızca başını karşılaştırma (ör. "HAFTA SONU ÇALIŞILIYOR MU?")
+    // Uzun başlıkların yalnızca başını karşılaştırma
     private static readonly string[] WorkplaceLabelStarts =
     {
         "YURTDIŞI STAJIMI", "HAFTA SONU", "ÜCRET ALIYOR"
     };
 
-    // İşveren veya yetkilinin bölümündeki başlıklar
+    // İşveren veya yetkilinin bölümündeki başlıkları tanımlama
     private static readonly Dictionary<string, string> EmployerLabels = new Dictionary<string, string>
     {
         { "E-POSTA ADRESİ", "E-POSTA ADRESİ" },
@@ -53,8 +53,7 @@ public static class Ek16TableReader
 
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
 
-    // OCR'ın yazı bulamadığı ama içinde mürekkep olan hücreye yazılan işaret
-    // Extractor bu işareti görünce alanı "belgede boş" değil "okunamadı" sayar
+    // Mürekkep olup yazısı okunamayan hücre için işaret tanımlama
     public const string UnreadableInkMarker = "OKUNAMAYAN YAZI";
 
     // Görüntüde bulunan yatay veya dikey bir tablo çizgisini tutma
@@ -108,15 +107,14 @@ public static class Ek16TableReader
         return CreateOutput(cells, image, verticalLines);
     }
 
-    // Pikselin tablo çizgisine ait olabilecek kadar koyu olup olmadığını kontrol etme
-    // Ekran görüntüsü ve düşük çözünürlüklü görsellerde ince çizgiler açık gri olabildiği için eşik yüksek tutulur
+    // Pikselin çizgi olacak kadar koyu olup olmadığına bakma
     private static bool IsDark(SKBitmap image, int x, int y)
     {
         SKColor color = image.GetPixel(x, y);
         return color.Alpha > 128 && color.Red < 215 && color.Green < 215 && color.Blue < 215;
     }
 
-    // Düşük çözünürlükte ince çizgi iki piksele yayılabildiği için yanındaki pikselle birlikte bakma
+    // İnce çizgi iki piksele yayılabildiği için yandaki piksele de bakma
     private static bool IsLineDark(SKBitmap image, int x, int y, bool vertical)
     {
         if (IsDark(image, x, y))
@@ -164,8 +162,7 @@ public static class Ek16TableReader
         return lines;
     }
 
-    // Yazının içinden geçen yatay "çizgileri" eleme
-    // Büyük puntolu yazıda harflerin alt çıkıntıları yan yana gelince çizgi gibi görünebilir, gerçek tablo çizgisi yazının üstünden geçmez
+    // Yazının içinden geçen yatay çizgileri tablo çizgisi saymama
     private static List<TableLine> RemoveLinesThroughText(List<TableLine> lines, List<OcrWord> words)
     {
         List<TableLine> tableLines = new List<TableLine>();
@@ -227,7 +224,7 @@ public static class Ek16TableReader
         return lines;
     }
 
-    // Her kelimeyi üstündeki, altındaki, solundaki ve sağındaki en yakın çizgilerle çevrili hücreye koyma
+    // Her kelimeyi en yakın çizgilerle çevrili hücreye koyma
     private static List<TableCell> PlaceWordsInCells(List<OcrWord> words, List<TableLine> horizontalLines,
         List<TableLine> verticalLines)
     {
@@ -236,7 +233,7 @@ public static class Ek16TableReader
         {
             int centerX = (word.Left + word.Right) / 2;
 
-            // İki yana yaslı metinde satır sonundaki kelime sağdaki hücre çizgisine birkaç piksel değebilir
+            // İki yana yaslı metinde sağ çizgiye değen son kelimeyi hücrede tutma
             int touch = 4;
 
             TableLine? top = null;
@@ -261,7 +258,7 @@ public static class Ek16TableReader
                 continue;
             }
 
-            // Hücre kenarını hücrenin üstünden altına uzanan çizgilerden seçme, el yazısındaki kısa çizgileri kenar saymama
+            // Hücre kenarını boydan boya uzanan çizgilerden seçme, kısa çizgileri saymama
             int coverTop = top.Position + 4;
             int coverBottom = bottom.Position - 4;
             TableLine? left = null;
@@ -339,7 +336,7 @@ public static class Ek16TableReader
         return value.Trim();
     }
 
-    // Başlık hücrelerini tanıyıp her başlığı sağındaki değer hücresiyle "BAŞLIK: değer" olarak yazma
+    // Her başlığı sağındaki değerle "BAŞLIK: değer" olarak yazma
     private static string? CreateOutput(List<TableCell> cells, SKBitmap image, List<TableLine> verticalLines)
     {
         List<string> output = new List<string>();
@@ -351,7 +348,7 @@ public static class Ek16TableReader
             string label = NormalizeLabel(cell.Text);
             string? canonical;
 
-            // İlk "ADI" hücresini staj yapılan yer, sonraki "ADI SOYADI" hücresini işveren bölümünün başı sayma
+            // İlk "ADI" hücresini işyeri, "ADI SOYADI" hücresini işveren bölümü sayma
             if ((label == "ADI" || label == "ADİ") && !inWorkplace)
             {
                 inWorkplace = true;
@@ -391,7 +388,7 @@ public static class Ek16TableReader
             }
             else if (HasInkRightOf(image, cell, verticalLines))
             {
-                // OCR yazı bulamadı ama hücre boş değil, alanı "boş" saymamak için işaret koyma
+                // Yazı bulunamayan ama mürekkep olan hücreye işaret koyma
                 value = UnreadableInkMarker;
             }
             output.Add(canonical + ": " + value);
@@ -405,8 +402,7 @@ public static class Ek16TableReader
         return string.Join(Environment.NewLine, output);
     }
 
-    // Satır sonu bir e-posta ya da web adresinin ortası mı (ör. "info@firma.c" + "om")
-    // Sonraki satır küçük harfle başlamalı, böylece "Mah." + "Atatürk" gibi normal kelimeler birleşmez
+    // Satır sonunun bölünmüş e-posta veya web adresi olup olmadığına bakma
     private static bool IsSplitAddress(string textSoFar, string nextWord)
     {
         if (nextWord.Length == 0 || !char.IsLower(nextWord[0]))
@@ -418,8 +414,7 @@ public static class Ek16TableReader
                Regex.IsMatch(lastWord, @"\.\p{Ll}+$");
     }
 
-    // Başlığı büyük harfe çevirip tire ve eğik çizgi çevresindeki boşlukları silme
-    // OCR'ın "Â" harfini "Å" okumasını ve sondaki noktayı (ör. "FAX NO.") düzeltme
+    // Başlığı büyük harfe çevirip "Å" hatasını ve sondaki noktayı düzeltme
     private static string NormalizeLabel(string text)
     {
         string label = text.ToUpper(TurkishCulture).Replace('Å', 'Â');
@@ -431,7 +426,7 @@ public static class Ek16TableReader
     // Öğrenci bölümündeki başlığı tanıma
     private static string? FindStudentLabel(string label)
     {
-        // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesi yeterli
+        // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesine bakma
         if (label.Contains("E-POSTA") && label.Contains("TELEFON"))
         {
             return "E-POSTA ADRESİ/TELEFON NO";
@@ -454,7 +449,7 @@ public static class Ek16TableReader
     // Staj yapılan yer bölümündeki başlığı tanıma
     private static string? FindWorkplaceLabel(string label)
     {
-        // Eski şablonda "Yurtdışı Stajım?", yenisinde "Yurtdışı Stajımı?" yazar
+        // Eski ve yeni şablondaki yurt dışı staj başlığını birlikte tanıma
         if (label.StartsWith("YURTDIŞI STAJ"))
         {
             return "YURTDIŞI STAJIMI";
@@ -473,7 +468,7 @@ public static class Ek16TableReader
         return null;
     }
 
-    // İşveren bölümündeki başlığı tanıma, "işveren kısmı tamamen dolu mu" kontrolü için gerekli
+    // İşveren kısmının doluluğu için işveren bölümündeki başlığı tanıma
     private static string? FindEmployerLabel(string label)
     {
         if (label.StartsWith("GÖREV"))
@@ -487,8 +482,7 @@ public static class Ek16TableReader
         return null;
     }
 
-    // Başlık hücresinin sağındaki değer hücresinde mürekkep olup olmadığını kontrol etme
-    // Hücrenin sağ kenarı, satırı boydan boya kesen bir sonraki dikey çizgidir
+    // Başlığın sağındaki değer hücresinde mürekkep olup olmadığını kontrol etme
     private static bool HasInkRightOf(SKBitmap image, TableCell labelCell, List<TableLine> verticalLines)
     {
         int right = -1;
@@ -529,7 +523,7 @@ public static class Ek16TableReader
             }
         }
 
-        // Küçük lekeleri yazı saymamak için alanın en az binde 5'i ve en az 15 piksel mürekkep olmalı
+        // Küçük lekeleri yazı saymamak için en az binde 5 ve 15 piksel mürekkep arama
         int area = (right - left) * (bottom - top);
         return inkCount >= 15 && inkCount > area * 0.005;
     }

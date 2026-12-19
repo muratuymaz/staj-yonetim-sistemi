@@ -10,10 +10,10 @@ namespace StajYonetimSistemi.Services;
 // Görsellerden ve taranmış PDF belgelerinden metin okuma
 public class CloudVisionReaderService
 {
-    // Okunabilecek en fazla PDF sayfası, her sayfa ayrı bir Vision isteğidir
+    // Okunabilecek en fazla PDF sayfasını belirleme, her sayfa ayrı Vision isteği
     private const int MaxPdfPages = 5;
 
-    // PDF sayfasının görsele çevrileceği genişlik
+    // PDF sayfasının görsele çevrileceği genişliği belirleme
     private const int PdfRenderWidth = 1712;
 
     // Dil ipucu verilmediğinde el yazısı Türkçe isimlerin Kiril harfleriyle okunmasını önleme
@@ -147,7 +147,7 @@ public class CloudVisionReaderService
         content.HealthAidImageChecked = true;
         content.Approval = approval;
 
-        // Tablo veya sağlık kutusu birden fazla sayfada bulunduysa hangisinin doğru olduğu bilinemez
+        // Tablo veya sağlık kutusu birden fazla sayfada bulunduysa sonucu kullanmama
         if (tableTexts.Count == 1)
         {
             content.PositionedText = tableTexts[0];
@@ -162,7 +162,7 @@ public class CloudVisionReaderService
     // PDF sayfasını PNG görseline çevirme
     private static byte[] RenderPdfPage(byte[] fileBytes, int page)
     {
-        // PDF görüntüleme kütüphanesi yalnızca Windows, Linux ve macOS'ta çalışır
+        // PDF görüntüleme kütüphanesini yalnızca Windows, Linux ve macOS'ta çalıştırma
         if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
             PDFtoImage.RenderOptions options = new PDFtoImage.RenderOptions(
@@ -220,7 +220,7 @@ public class CloudVisionReaderService
         };
     }
 
-    // Satırdaki kelimeleri soldan sağa birleştirme ve büyük boşlukları sütun sınırı olarak işaretleme
+    // Satırdaki kelimeleri birleştirme, büyük boşlukları sütun sınırı sayma
     private static string JoinRow(List<OcrWord> row)
     {
         List<OcrWord> sorted = row.OrderBy(word => word.Left).ToList();

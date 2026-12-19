@@ -101,7 +101,6 @@ public class Student : User
         }
     }
 
-    // Öğrencinin isteğe bağlı faks numarasını tutma
     // Bölüm ve staj bilgilerini tutma
     public string Department
     {

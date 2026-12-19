@@ -22,10 +22,10 @@ namespace StajYonetimSistemi.Controllers
         private readonly ILogger<StudentController> logger;
         private readonly StudentDocumentFileService documentFiles;
 
-        //Yüklenmesine izin verilen en büyük dosya boyutu
+        // Yüklenebilecek en büyük dosya boyutunu belirleme
         private const long MaxFileSize = 10 * 1024 * 1024;
 
-        // Controller'ın veritabanı, dosya ve belge işlemlerindeki gerekli servisler
+        // Veritabanı, dosya ve belge işlemleri için gereken servisleri alma
         public StudentController(
             StajDbContext database,
             IWebHostEnvironment environment,
@@ -134,7 +134,7 @@ namespace StajYonetimSistemi.Controllers
             if (!IdentityNumberValidator.IsValid(form.IdentityNumber, form.Nationality))
                 return ErrorResponse(400, "Kimlik numarasını uyruk seçimine göre kontrol edin.");
 
-            // Telefon "+90 xxx xxx xx xx" ve adres sırası kontrolü (şartname 6.1)
+            // Telefon ve adres biçimini kontrol etme (şartname 6.1)
             string? formatError = StudentProfileValidator.ValidatePhoneAndAddress(form);
             if (formatError != null)
                 return ErrorResponse(400, formatError);
@@ -299,7 +299,7 @@ namespace StajYonetimSistemi.Controllers
                 document.UploadedAt,
                 document.Status,
                 fieldComparisons = comparisons,
-                // Onay kutuları ve imza/kaşe kontrolünün kayıtlı sonucu
+                // Onay kutuları ve imza/kaşe kontrolünün kayıtlı sonucunu alma
                 documentRules = readResult == null ? null : documentFieldComparisonService.ValidateApprovalAreas(readResult),
                 referenceLookupStatus,
                 referenceStudentNumber = referenceStudent?.StudentNumber,
@@ -331,13 +331,13 @@ namespace StajYonetimSistemi.Controllers
                 form.InternshipEndDate < form.InternshipStartDate || form.InternshipDays.Count == 0)
                 return ErrorResponse(409, "Kaydedilmiş bilgi formu eksik. Önce formu güncelleyin.");
 
-            // Öğretim yılı ve 30 gün kuralı belgeyi okumadan reddetmez, okuma sonrası rapora "Hatalı" olarak eklenir
+            // Dönem ve 30 gün kuralını belgeyi reddetmeden rapora ekleme
 
             string? validationError = await fileValidator.ValidateAsync(file, cancellationToken);
             if (validationError != null) return ErrorResponse(400, validationError);
             string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
 
-            // Eski Word (.doc) dosyası geçerli bir belgedir ama içeriği okunamaz, öğrenciye ne yapacağını söyleme
+            // .doc dosyası okunamadığı için öğrenciye ne yapacağını söyleme
             if (extension == ".doc")
                 return ErrorResponse(400, "Eski Word (.doc) dosyalarının içeriği okunamıyor. " +
                     "Belgeyi Word'de \"Farklı Kaydet\" ile .docx olarak kaydedip yükleyin veya PDF olarak yükleyin.");
@@ -357,7 +357,7 @@ namespace StajYonetimSistemi.Controllers
                     await file.CopyToAsync(output, cancellationToken);
                 }
                 byte[] fileHash = await StudentDocumentFileService.GetFileHashAsync(pendingPath, cancellationToken);
-                // Belge türüne uygun yerel okuyucuyu veya gerektiğinde OCR'ı asenkron çalıştırır.
+                // Belge türüne uygun okuyucuyu çalıştırma
                 DocumentTextResult content = await documentReaderService.ReadAsync(
                     pendingPath,
                     cancellationToken);
@@ -367,7 +367,7 @@ namespace StajYonetimSistemi.Controllers
                 DocumentReadResult extracted = ek16FieldExtractor.Extract(content, document?.Id ?? 0);
                 List<FieldComparisonResult> comparisons = documentFieldComparisonService.Compare(extracted, form);
                 DocumentRuleResult engineerCountRule = documentFieldComparisonService.ValidateEngineerCount(extracted);
-                // Madde 6.3 ve 6.4: tarih ve dönem kontrolü, onay kutuları, işveren alanları ve imza/kaşe kontrolü
+                // Madde 6.3 ve 6.4: tarih, dönem, onay alanları ve imza/kaşeyi kontrol etme
                 List<DocumentRuleResult> documentRules = documentFieldComparisonService.ValidateDates(extracted, form, DateTime.UtcNow);
                 documentRules.AddRange(documentFieldComparisonService.ValidateApprovalAreas(extracted));
                 bool matches = comparisons.Count > 0 && comparisons.All(item => item.Status == FieldComparisonStatus.Match);

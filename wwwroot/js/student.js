@@ -54,7 +54,7 @@ function showPopup(message) {
     document.getElementById("messageDialog").showModal();
 }
 
-// Google Form bağlantısını sunucudaki kuralla aynı şekilde kontrol etme, boş bırakılabilir
+// Google Form bağlantısını sunucudaki kuralla aynı şekilde kontrol etme
 function isValidGoogleFormUrl(value) {
     if (value === "") return true;
     try {
@@ -141,7 +141,7 @@ async function loadDocumentReport() {
     }
 }
 
-// Mesajı verilen renk sınıfıyla gösterme, sınıf yoksa hata rengi kalır
+// Mesajı verilen renk sınıfıyla gösterme, sınıf yoksa hata renginde bırakma
 function setStatusMessage(element, text, className) {
     element.textContent = text;
     element.classList.remove("success-message", "info-message");
@@ -244,7 +244,7 @@ async function loadSavedProfile() {
             setStatusMessage(profileFormMessage, "Bilgi formunuzda düzeltme bekleniyor.", null);
         }
     } catch {
-        // Profil bilgisi yoksa form boş açılır
+        // Profil bilgisi yoksa formu boş açma
     }
 }
 
@@ -308,10 +308,10 @@ if (profileForm && profileFormMessage) {
             try {
                 result = responseBody ? JSON.parse(responseBody) : null;
             } catch {
-                // Doğrulama hataları düz metin olarak döner
+                // Düz metin dönen doğrulama hatalarını gösterme
             }
 
-            // Sunucu bazı mesajları {"message": ...} yerine düz metin olarak döndürür
+            // Sunucunun düz metin döndürdüğü mesajları da okuma
             const message = typeof result === "string" ? result : result?.message;
 
             if (!response.ok) {
@@ -399,7 +399,7 @@ if (profileForm && profileFormMessage) {
             try {
                 result = responseText ? JSON.parse(responseText) : null;
             } catch {
-                // Hata yanıtı düz metin olarak gösterilir
+                // Hata yanıtını düz metin olarak gösterme
             }
 
             if (!response.ok) {
@@ -435,7 +435,7 @@ if (profileForm && profileFormMessage) {
             if (response.ok) {
                 confirmDocumentUpload.hidden = true;
                 cancelDocumentUpload.hidden = true;
-                // Belge gönderildikten sonra rapor yüklenemezse gönderim hatası gösterilmez
+                // Belge gönderildikten sonra rapor yüklenemezse hata göstermeme
                 await loadDocumentReport().catch(() => {});
             } else if (result?.pendingUploadRemoved) {
                 confirmDocumentUpload.hidden = true;

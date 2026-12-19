@@ -3,7 +3,7 @@ namespace StajYonetimSistemi.Services;
 // Dosya uzantısına göre uygun belge okuyucusunu seçme
 public sealed class DocumentReaderService
 {
-    // Okuyucular ortak DocumentReader türünde tutulur, hangisinin çalışacağı uzantıya göre belirlenir
+    // Okuyucuları ortak DocumentReader türünde tutma
     private readonly List<DocumentReader> readers;
 
     public DocumentReaderService(
@@ -14,7 +14,7 @@ public sealed class DocumentReaderService
         readers = new List<DocumentReader> { wordReader, pdfReader, imageReader };
     }
 
-    // Dosyayı okuyabilen okuyucuyu bulup okuma (çok biçimlilik: her okuyucu ReadAsync'i kendi yöntemiyle uygular)
+    // Uzantıya uygun okuyucuyu bulup ReadAsync ile okuma
     public async Task<DocumentTextResult> ReadAsync(
         string filePath,
         CancellationToken cancellationToken = default)
@@ -37,18 +37,18 @@ public sealed class DocumentReaderService
 // Okuyucunun döndürdüğü metin ve görüntü kontrollerinin sonuçlarını tutma
 public class DocumentTextResult
 {
-    // Belgedeki metnin tamamı
+    // Belgedeki metnin tamamını tutma
     public string Text { get; set; } = "";
 
-    // Görüntüden okunan belgede tablo düzenine göre sıralanmış metin, DOCX'te null
+    // Görüntüden okunan belgede tablo düzenine göre sıralanmış metni tutma
     public string? PositionedText { get; set; }
 
-    // Görüntüden okunan sağlık yardımı seçeneği (1-6)
+    // Görüntüden okunan sağlık yardımı seçeneğini (1-6) tutma
     public int? HealthAidStatus { get; set; }
 
-    // Sağlık kutusunun görüntüden kontrol edilip edilmediği
+    // Sağlık kutusunun görüntüden kontrol edilip edilmediğini tutma
     public bool HealthAidImageChecked { get; set; }
 
-    // Onay kutuları ve işveren imza/kaşe alanının kontrol sonucu
+    // Onay kutuları ve işveren imza/kaşe alanının kontrol sonucunu tutma
     public ApprovalAreaResult? Approval { get; set; }
 }

@@ -90,7 +90,7 @@ public sealed class DocumentFieldComparisonService
         return results;
     }
 
-    // Madde 6.4: onay kısımları boş, işveren kısmı imza ve kaşeyle dolu olmalı
+    // Madde 6.4: onay kısımlarının boş, işveren kısmının dolu olduğunu kontrol etme
     public List<DocumentRuleResult> ValidateApprovalAreas(DocumentReadResult document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -177,7 +177,7 @@ public sealed class DocumentFieldComparisonService
         return rules;
     }
 
-    // Öğrenci ve danışman onay kutuları belge teslim edilirken boş olmalı
+    // Öğrenci ve danışman onay kutularının boş olduğunu kontrol etme
     private static DocumentRuleResult CheckMustBeEmpty(string field, string name, bool? filled)
     {
         if (filled == null)
@@ -211,7 +211,7 @@ public sealed class DocumentFieldComparisonService
         };
     }
 
-    // İşveren veya yetkilinin adı, unvanı, e-postası ve telefonu boş bırakılmamalı
+    // İşveren veya yetkilinin adı, unvanı, e-postası ve telefonunun dolu olduğuna bakma
     private static DocumentRuleResult CheckEmployerFields(DocumentReadResult document)
     {
         Dictionary<string, string> names = new Dictionary<string, string>
@@ -284,7 +284,7 @@ public sealed class DocumentFieldComparisonService
         };
     }
 
-    // Kaşe, imzadan güvenilir şekilde ayrılamadığı için yalnızca uyarı olarak raporlanır
+    // Kaşe imzadan güvenilir şekilde ayrılamadığı için yalnızca uyarı olarak raporlama
     private static DocumentRuleResult CheckEmployerStamp(bool? present)
     {
         if (present == true)
@@ -312,7 +312,7 @@ public sealed class DocumentFieldComparisonService
         DocumentReadResult document,
         WorkplaceInformation? workplace)
     {
-        // Ek-16'da yetkili adı ve unvanı ayrı alanlardır
+        // Ek-16'daki yetkili adını ve unvanını ayrı alanlar olarak karşılaştırma
         string? authorizedPerson = workplace?.ContactName;
 
         return new List<FieldComparisonResult>
@@ -658,14 +658,14 @@ public sealed class DocumentFieldComparisonService
             value = "";
         }
 
-        // Noktalama çevresindeki boşlukları silme, "Mah. No:1" ile "Mah.No : 1" aynı sayılır
+        // Noktalama çevresindeki boşlukları silme (ör. "Mah.No : 1" → "Mah.No:1")
         string normalized = Regex.Replace(value, @"\s+", " ");
         normalized = Regex.Replace(normalized, @"\s*([.,:;/()\-])\s*", "$1");
-        // Belgeden okunan değerin sonundaki nokta silindiği için "A.Ş." ile "A.Ş" aynı sayılır
+        // Değerin sonundaki noktayı silme, "A.Ş." ile "A.Ş" aynı sayılsın diye
         return normalized.Trim().TrimEnd('.').ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
     }
 
-    // Web adresini karşılaştırma, formdaki alan "https://" ister, Ek-16'ya ise genelde yazılmaz
+    // Web adresini "https://" kısmına bakmadan karşılaştırma
     private static FieldComparisonResult CompareWebsite(string field, string? left, string? right)
     {
         return CompareValues(field, left, right, NormalizeWebsite(left), NormalizeWebsite(right));
@@ -699,7 +699,7 @@ public sealed class DocumentFieldComparisonService
             value = "";
         }
 
-        // E-posta adresinde boşluk olmaz, OCR'ın araya eklediği bütün boşlukları kaldırma
+        // E-posta adresinde OCR'ın araya eklediği bütün boşlukları kaldırma
         return Regex.Replace(value, @"\s+", "").ToUpperInvariant();
     }
 

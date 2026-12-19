@@ -1,8 +1,7 @@
 using System.ComponentModel.DataAnnotations.Schema;
 namespace StajYonetimSistemi.Models;
 
-// Ek-16 üzerinden okunan bilgileri form bilgilerinden ayrı tutma
-// Okunamayan metinleri boş, tarih ve sayıları null bırakma
+// Ek-16'dan okunan bilgileri form bilgilerinden ayrı tutma
 public class DocumentReadResult
 {
     private int id;
@@ -308,7 +307,7 @@ public class DocumentReadResult
     public bool? EmployerSignaturePresent { get; set; }
     public bool? EmployerStampPresent { get; set; }
 
-    // Belgede başlığı olup değeri boş bırakılan alanlar, veritabanına kaydedilmez
+    // Değeri boş bırakılan alanları veritabanına kaydetmeden tutma
     [NotMapped]
     public List<string> EmptyFields { get; set; } = new List<string>();
 

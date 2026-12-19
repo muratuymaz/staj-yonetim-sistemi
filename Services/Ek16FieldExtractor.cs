@@ -24,8 +24,7 @@ public sealed class Ek16FieldExtractor
         "ÖĞRENCİNİN ONAYI", "STAJ DANIŞMANI ONAYI"
     ];
 
-    // Boş bırakılıp bırakılmadığı kontrol edilen alanlar ve belgedeki başlıkları
-    // Alan adları karşılaştırma sonucundaki adlarla aynıdır
+    // Boş olup olmadığı kontrol edilen alanları ve başlıklarını tanımlama
     private static readonly Dictionary<string, string[]> StudentFields = new Dictionary<string, string[]>
     {
         { "IdentityNumber", new[] { "T.C. KİMLİK NO / UYRUĞU", "T.C. KİMLİK NO/UYRUĞU" } },
@@ -56,7 +55,7 @@ public sealed class Ek16FieldExtractor
         { "ReceivesPay", new[] { "ÜCRET ALIYOR" } }
     };
 
-    // İşveren veya yetkilinin bölümü, şartnameye göre tamamen dolu olmalı
+    // Şartnameye göre tamamen dolu olması gereken işveren alanlarını tanımlama
     private static readonly Dictionary<string, string[]> EmployerFields = new Dictionary<string, string[]>
     {
         { "EmployerOrAuthorizedPerson", new[] { "ADI SOYADI" } },
@@ -65,7 +64,7 @@ public sealed class Ek16FieldExtractor
         { "EmployerContactPhone", new[] { "TELEFON NO" } }
     };
 
-    // El yazısında rakamla karışan harfler ve karşılık gelen rakamlar
+    // El yazısında rakamla karışan harfleri ve karşılıklarını tanımlama
     private static readonly Dictionary<char, char> DigitLookalikes = new Dictionary<char, char>
     {
         { 'O', '0' }, { 'o', '0' }, { 'D', '0' }, { '○', '0' },
@@ -76,7 +75,7 @@ public sealed class Ek16FieldExtractor
         { 'g', '9' }, { 'q', '9' }
     };
 
-    // Sağlık yardımı seçeneklerinin başlangıcı (ör. "2- Anne-Baba"), adrese taşan metni ayırmak için
+    // Adrese taşan sağlık seçeneklerini ayırmak için seçenek başlangıcını tanımlama
     private const string HealthAidOptionPattern = @"\d\s*[-–]\s*(?:Sosyal|Genel|Anne|Bağ|Emekli|Herhangi)";
 
     // Kabul edilen tarih biçimlerini belirleme
@@ -95,7 +94,7 @@ public sealed class Ek16FieldExtractor
             : PreparePositionedText(content.PositionedText);
         result.EmptyFields = FindEmptyFields(normalizedText);
 
-        // Küçük puntolu "BÖLÜMÜ" başlığı okunamadıysa bölümü OCR metnindeki tek başına duran satırdan alma
+        // "BÖLÜMÜ" başlığı okunamadıysa bölümü tek başına duran satırdan alma
         if (string.IsNullOrWhiteSpace(result.Department) && content.PositionedText != null)
         {
             result.Department = FindDepartmentLine(content.Text);
@@ -170,8 +169,7 @@ public sealed class Ek16FieldExtractor
         return result;
     }
 
-    // "Yazılım Mühendisliği" gibi tek başına satırda duran ve "Mühendisliği" ile biten değeri bulma
-    // "…Mühendisliği Bölümünde" yazan giriş cümlesi satır sonunda "Mühendisliği" olmadığı için seçilmez
+    // Tek başına satırda duran ve "Mühendisliği" ile biten bölüm adını bulma
     private static string FindDepartmentLine(string text)
     {
         foreach (string line in text.Split('\n'))
@@ -185,8 +183,7 @@ public sealed class Ek16FieldExtractor
         return "";
     }
 
-    // Başlığı belgede bulunan ama değeri boş bırakılan alanları listeleme
-    // Başlığı hiç bulunamayan alanı "boş" değil "okunamadı" sayma
+    // Değeri boş alanları listeleme, başlığı bulunamayanı okunamadı sayma
     private static List<string> FindEmptyFields(string text)
     {
         List<string> emptyFields = new List<string>();
@@ -221,14 +218,14 @@ public sealed class Ek16FieldExtractor
         return start >= 0 ? text[start..] : "";
     }
 
-    // Öğrenci bölümünü alma, bölüm işyeri başlığına kadar sürer, başlık yoksa metnin tamamı alınır
+    // Öğrenci bölümünü işyeri başlığına kadar alma
     private static string StudentSection(string text)
     {
         int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
         return workplaceStart >= 0 ? text[..workplaceStart] : text;
     }
 
-    // İşyeri bölümünü alma, öğrenci ve işyeri bölümlerindeki aynı başlıkların karışmasını önler
+    // Aynı başlıklar karışmasın diye işyeri bölümünü ayrı alma
     private static string WorkplaceSection(string text)
     {
         int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
@@ -251,7 +248,7 @@ public sealed class Ek16FieldExtractor
         if (!studentStart.Success || !note.Success || note.Index < studentStart.Index)
             return;
 
-        // Öğrenci kutusu "Tarih: İmza:", danışman kutusu "Adı: Soyadı: Tarih: İmza:" içerir
+        // Öğrenci ve danışman kutularındaki basılı yazıları tanımlama
         string boxes = text[(studentStart.Index + studentStart.Length)..note.Index];
         Match advisorStart = Regex.Match(boxes, @"(?<![\p{L}])Adı\s*:");
         if (!advisorStart.Success)
@@ -273,7 +270,7 @@ public sealed class Ek16FieldExtractor
         string[] lines = positionedText.Split('\n');
         int workplaceLine = FindLine(lines, @"STAJ\s+YAPILAN\s+YER");
 
-        // Öğrenci bölümü işyeri başlığına kadar olan satırlardır
+        // Öğrenci bölümünü işyeri başlığına kadar olan satırlardan alma
         List<string> studentLines = new List<string>();
         for (int index = 0; index < lines.Length; index++)
         {
@@ -319,7 +316,7 @@ public sealed class Ek16FieldExtractor
             return;
         }
 
-        // 99 ile başlayan numara yabancı uyruklu öğrenciye aittir
+        // 99 ile başlayan numarayı yabancı uyruklu sayma
         string number = identity.Groups[1].Value;
         string nationality = number.StartsWith("99") ? "Foreign" : "TC";
         if (IdentityNumberValidator.IsValid(number, nationality))
@@ -366,7 +363,7 @@ public sealed class Ek16FieldExtractor
         }
         string nearby = string.Join(" ", nearbyLines);
 
-        // Yalnızca tek bir e-posta veya telefon bulunursa hangisinin öğrenciye ait olduğundan emin olma
+        // Tek e-posta veya telefon bulunursa öğrenciye ait olduğundan emin olma
         MatchCollection emails = Regex.Matches(nearby, @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
         MatchCollection phones = Regex.Matches(nearby, @"(?<!\d)(?:\+?90\s*)?0?5\d[\d\s()/-]{8,15}(?!\d)");
         if (emails.Count == 1)
@@ -379,7 +376,7 @@ public sealed class Ek16FieldExtractor
         }
     }
 
-    // Adres başlığı iki satırlı adresin arasına düşerse başlığın üstündeki ve altındaki parçaları birleştirme
+    // Adres başlığı adresin ortasına düşerse üst ve alt parçaları birleştirme
     private static void FixSplitAddress(string[] lines, DocumentReadResult result)
     {
         int addressLine = FindLine(lines, @"İKAMETG[ÂA]H\s+ADRESİ");
@@ -392,7 +389,7 @@ public sealed class Ek16FieldExtractor
         string before = lines[addressLine - 1].Split("OCR ALAN SINIRI")[0].Trim();
         string after = lines[addressLine + 1].Split("OCR ALAN SINIRI")[0].Trim();
 
-        // Üst parça kapı numarası gibi bir rakam, alt parça ise il/ilçe gibi tek kelime olmalı
+        // Üst parçanın rakam, alt parçanın il/ilçe gibi tek kelime olduğuna bakma
         bool beforeLooksLikeAddress = Regex.IsMatch(before, @"\d") && !Regex.IsMatch(before, @"^\d\s*[-–]");
         bool afterLooksLikeCity = Regex.IsMatch(after, @"^[\p{L}]+$") && after.Length > 2;
         if (beforeLooksLikeAddress && afterLooksLikeCity)
@@ -471,7 +468,6 @@ public sealed class Ek16FieldExtractor
     }
 
     // İşaretlenen sağlık yardımı seçeneğini okuma
-    // Görsel okuyucunun da kullandığı kutu sembolü kontrolünü sağlık başlığından sonraki metne uygulama
     private static void ReadHealthAidStatus(string text, DocumentReadResult result)
     {
         result.HealthAidStatus = HealthAidCheckboxDetector.DetectFromText(ReadValue(text, "SAĞLIK YARDIM STATÜSÜ"));
@@ -515,8 +511,7 @@ public sealed class Ek16FieldExtractor
         return ReadOptionalValue(WorkplaceSection(text), labels);
     }
 
-    // Sayı beklenen alanda el yazısı rakamın harf sanılmasını düzeltme (ör. 6 → "b")
-    // Yalnızca tek harfi veya rakam içeren kelimeyi düzeltme, "Sol" gibi kelimelere dokunmama
+    // Sayı alanında harf sanılan tek karakterli rakamı düzeltme (ör. "b" → 6)
     private static string FixHandwrittenDigits(string value)
     {
         string trimmed = value.Trim();
@@ -574,7 +569,7 @@ public sealed class Ek16FieldExtractor
         string normalized = NormalizeDocumentText(text);
         normalized = Regex.Replace(normalized, @"\bE\s*-\s*POSTA\b", "E-POSTA", RegexOptions.IgnoreCase);
 
-        // Uzun başlıklar önce işlenir, böylece "STAJ GÜN SAYISI" daha uzun başlığın parçası olarak eşleşmez
+        // Kısa başlık uzun başlığın parçası olarak eşleşmesin diye uzunları önce işleme
         foreach (string label in Labels.OrderByDescending(item => item.Length))
         {
             if (label == "OCR ALAN SINIRI")
@@ -582,15 +577,14 @@ public sealed class Ek16FieldExtractor
                 continue;
             }
 
-            // "BAŞLIK (*) OCR ALAN SINIRI değer" → "BAŞLIK (*) değer", değerden sonraki sınırlar korunur
+            // Başlık ile değer arasındaki OCR alan sınırını silme
             string pattern = $@"(?<![\p{{L}}])({LabelPattern(label)})(?![\p{{L}}])\s*(\(\s*\*\s*\))?\s*OCR ALAN SINIRI\s*";
             normalized = Regex.Replace(normalized, pattern, "$1 $2 ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
         return normalized;
     }
 
-    // Başlıklar arasındaki değeri bulma
-    // Tablo okuyucunun "okunamayan yazı" işaretini boş değer olarak döndürme
+    // Başlıklar arasındaki değeri bulma, okunamayan yazı işaretini boş döndürme
     private static string ReadValue(string text, params string[] labels)
     {
         string value = ReadRawValue(text, labels);

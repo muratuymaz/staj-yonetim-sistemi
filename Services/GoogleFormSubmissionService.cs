@@ -44,7 +44,7 @@ public class GoogleFormSubmissionService
             throw new InvalidOperationException("Staj günü hesaplanamadığı için Google Form gönderimi hazırlanamadı.");
         }
 
-        // Formdaki her soruyu karşılık gelen kayıt bilgisiyle eşleştirme, tarihler Ek-17 ile aynı biçimde yazılır
+        // Formdaki her soruyu ilgili kayıt bilgisiyle eşleştirme
         Dictionary<string, string> fields = new Dictionary<string, string>();
         fields.Add("entry.1878770545", student.FirstName);
         fields.Add("entry.1542391826", student.LastName);

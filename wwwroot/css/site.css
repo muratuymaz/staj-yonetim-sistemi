@@ -1,4 +1,4 @@
-/* Sayfa genel görünümü ve ortak form elemanları */
+/* Sayfanın genel görünümünü ve ortak form elemanlarını düzenleme */
 :root {
     --font-sans: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
     --font-mono: "IBM Plex Mono", Menlo, Consolas, monospace;
@@ -13,7 +13,7 @@
     text-rendering: optimizeLegibility;
 }
 
-/* Form elemanları ve düğmeler tarayıcının varsayılan fontu yerine sayfa fontunu kullansın */
+/* Form elemanlarında ve butonlarda sayfa fontunu kullanma */
 button,
 input,
 select,
@@ -35,7 +35,7 @@ body {
     margin: 0;
 }
 
-/* Giriş ve kayıt sayfaları */
+/* Giriş ve kayıt sayfalarını düzenleme */
 .page-container {
     min-height: 100vh;
     display: flex;
@@ -168,7 +168,7 @@ textarea::placeholder {
     font-weight: 700;
 }
 
-/* Panel sayfalarının ortak yerleşimi */
+/* Panel sayfalarının ortak yerleşimini düzenleme */
 .dashboard-page {
     width: 100%;
     max-width: 1180px;
@@ -282,7 +282,7 @@ textarea::placeholder {
     height: 46px;
 }
 
-/* Kutuları satır içinde üstten hizalama, altında açıklama olan kutu yanındakini uzatmasın */
+/* Açıklamalı kutu yanındakini uzatmasın diye kutuları üstten hizalama */
 .form-grid {
     align-items: start;
 }
@@ -454,7 +454,7 @@ textarea:focus {
     margin-bottom: 24px;
 }
 
-/* Yönetici panelindeki CSV yükleme ve öğrenci tabloları */
+/* Yönetici panelindeki CSV yükleme alanını ve tabloları düzenleme */
 .admin-card-heading {
     display: flex;
     align-items: flex-start;
@@ -602,7 +602,7 @@ textarea:focus {
     min-width: 950px;
 }
 
-/* Kayıtlı öğrenci listesi için sekme ve filtre alanları */
+/* Kayıtlı öğrenci listesindeki sekme ve filtre alanlarını düzenleme */
 .student-filters {
     display: grid;
     gap: 24px;
@@ -892,7 +892,7 @@ textarea:focus {
 }
 
 
-/* Uyarı pop-up penceresi */
+/* Uyarı pop-up penceresini düzenleme */
 .message-dialog {
     max-width: 420px;
     border: none;
@@ -909,7 +909,7 @@ textarea:focus {
     margin-top: 0;
 }
 
-/* Tablolarda okunabilirlik: sayılar ve kimlik numaraları aynı genişlikte görünsün */
+/* Tablolardaki sayıları aynı genişlikte gösterme */
 table {
     font-size: 14px;
     font-variant-numeric: tabular-nums;
@@ -920,7 +920,7 @@ th {
     font-weight: 600;
 }
 
-/* Mühendis bölümü kutuları da iki sütunda dursun */
+/* Mühendis bölümü kutularını iki sütunda gösterme */
 #engineerDepartments:not([hidden]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -946,7 +946,7 @@ th {
     background: #15803d;
 }
 
-/* Kullanılamayan butonların tıklanabilir görünmemesi */
+/* Kullanılamayan butonları soluk gösterme */
 button:disabled,
 .primary-button:disabled,
 .secondary-button:disabled {

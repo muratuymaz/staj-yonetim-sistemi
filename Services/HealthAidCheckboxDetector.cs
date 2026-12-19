@@ -4,14 +4,14 @@ using SkiaSharp;
 
 namespace StajYonetimSistemi.Services;
 
-// Sağlık yardım statüsünde işaretlenen tek seçeneği (1-6) bulma, emin olunamazsa null döndürme
+// İşaretlenen sağlık seçeneğini (1-6) bulma, emin değilse null döndürme
 public static class HealthAidCheckboxDetector
 {
-    // OCR'ın boş kutu ve işaretli kutu olarak okuyabildiği karakterler
+    // OCR'ın boş ve işaretli kutu olarak okuyabildiği karakterleri tanımlama
     private const string EmptyBoxes = "□☐0OoD";
     private const string CheckedBoxes = "☑☒✓✔✗✘XxV";
 
-    // PDF metninde altı kutu da açıkça görünmeli ve yalnızca biri seçili olmalı
+    // PDF metninde altı kutunun görünüp yalnızca birinin seçili olduğuna bakma
     public static int? DetectPdfSelection(string text)
     {
         MatchCollection boxes = Regex.Matches(text, @"(?<!\d)([1-6])\s*[-–.]\s*([☐□☑☒])");
@@ -82,8 +82,7 @@ public static class HealthAidCheckboxDetector
             boxes[number] = isChecked;
         }
 
-        // OCR boş kutulardan birini atlayabildiği için en az 5 kutu okunmuş olmalı
-        // Daha az kutu okunduysa okunmayan kutu da işaretli olabileceğinden karar verilmez
+        // OCR bir kutuyu atlayabildiği için en az 5 kutu okunmadan karar vermeme
         if (boxes.Count < 5)
         {
             return null;
@@ -96,7 +95,7 @@ public static class HealthAidCheckboxDetector
             {
                 continue;
             }
-            // Birden fazla işaretli kutu varsa seçim belirsizdir
+            // Birden fazla işaretli kutu varsa seçimi belirsiz sayma
             if (marked != null)
             {
                 return null;
@@ -140,7 +139,7 @@ public static class HealthAidCheckboxDetector
         List<OptionLabel> labels = new List<OptionLabel>();
         foreach (OcrWord word in words)
         {
-            // OCR numarayı tek başına veya kutuyla birlikte (ör. "1-0") döndürebilir
+            // Numarayı tek başına veya kutuyla birlikte (ör. "1-0") tanıma
             Match match = Regex.Match(word.Text, @"^([1-6])(?:[-–.].*)?$");
             if (match.Success && word.Left >= image.Width / 2)
             {
@@ -173,7 +172,7 @@ public static class HealthAidCheckboxDetector
                     }
                 }
 
-                // Aynı numara için birden fazla aday varsa hangisinin doğru olduğu bilinemez
+                // Aynı numara için birden fazla aday varsa karar vermeme
                 if (candidates.Count != 1)
                 {
                     break;
@@ -296,7 +295,7 @@ public static class HealthAidCheckboxDetector
         return validColumns[0];
     }
 
-    // İçi yeterince dolu tek kutunun numarasını döndürme, yarı dolu veya birden fazla işaret varsa null döndürme
+    // İçi dolu tek kutunun numarasını döndürme, birden fazla işarette null döndürme
     private static int? FindMarkedBox(List<CheckBox> column)
     {
         List<int> marked = new List<int>();

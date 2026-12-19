@@ -62,16 +62,28 @@ public class ApprovalAreaChecker
     private void CheckApprovalBoxes(SKBitmap image, List<OcrWord> words, OcrWord studentHeading,
         OcrWord advisorHeading, int pageLeft, int pageRight, ApprovalAreaResult result)
     {
-        int top = Math.Max(studentHeading.Bottom, advisorHeading.Bottom) + studentHeading.Height / 2;
+        // Bazı şablonlarda "Adı:" başlığa yakın olduğu için kutuyu hemen alttan başlatma
+        int top = Math.Max(studentHeading.Bottom, advisorHeading.Bottom) + 2;
 
         // Kutuların altını "ÖNEMLİ NOT" yazısından, bulunamazsa sayfanın bir bölümünden alma
         OcrWord? note = words
-            .Where(word => Normalize(word.Text) == "ÖNEMLİ" && word.Top > top)
+            .Where(word => Normalize(word.Text) == "ÖNEMLI" && word.Top > top)
             .OrderBy(word => word.Top)
             .FirstOrDefault();
         int bottom = note != null
             ? note.Top - note.Height / 2
             : Math.Min(image.Height - 1, top + image.Height / 8);
+
+        // Kutunun son "Tarih/İmza" satırının altındaki notları ölçmeme
+        List<OcrWord> lastRow = words
+            .Where(word => (Normalize(word.Text) == "TARIH" || Normalize(word.Text) == "IMZA") &&
+                           word.Top > top && word.Top < bottom)
+            .ToList();
+        if (lastRow.Count > 0)
+        {
+            OcrWord lowest = lastRow.OrderByDescending(word => word.Bottom).First();
+            bottom = Math.Min(bottom, lowest.Bottom + lowest.Height);
+        }
 
         // Danışman kutusunu sağdaki "Adı:" yazısının biraz solundan başlatma
         OcrWord? advisorName = words
@@ -83,8 +95,14 @@ public class ApprovalAreaChecker
             return;
 
         int split = advisorName.Left - advisorName.Height;
-        SKRectI studentArea = new SKRectI(pageLeft, top, split, bottom);
-        SKRectI advisorArea = new SKRectI(split, top, pageRight, bottom);
+
+        // Fotoğrafta eğik kalan kutu kenarlarını mürekkep saymamak için kenarlardan içeride ölçme
+        int inset = Math.Max(6, image.Width / 150);
+        int inkTop = top + studentHeading.Height / 2 + inset;
+        SKRectI studentArea = new SKRectI(pageLeft + inset, inkTop, split - inset, bottom - inset);
+        SKRectI advisorArea = new SKRectI(split + inset, inkTop, pageRight - inset, bottom - inset);
+        if (studentArea.Width <= 0 || studentArea.Height <= 0 || advisorArea.Width <= 0 || advisorArea.Height <= 0)
+            return;
 
         result.StudentApprovalFilled = HasHandwrittenWord(words, studentArea) ||
                                        IsFilled(image, studentArea, words);
@@ -171,6 +189,9 @@ public class ApprovalAreaChecker
         if (width <= 0 || height <= 0)
             return false;
 
+        // Gri veya gölgeli fotoğrafta koyu sınırını kutunun kendi kağıt rengine göre düşürme
+        int darkLimit = Math.Min(140, (int)(PaperBrightness(image, area) * 0.65));
+
         bool[,] ink = new bool[width, height];
         for (int x = 0; x < width; x++)
         {
@@ -178,7 +199,7 @@ public class ApprovalAreaChecker
             {
                 SKColor color = image.GetPixel(area.Left + x, area.Top + y);
                 // PDF görüntüsündeki şeffaf pikselleri mürekkep saymama
-                ink[x, y] = color.Alpha > 128 && (color.Red + color.Green + color.Blue) / 3 < 140;
+                ink[x, y] = color.Alpha > 128 && (color.Red + color.Green + color.Blue) / 3 < darkLimit;
             }
         }
 
@@ -189,7 +210,8 @@ public class ApprovalAreaChecker
                                word.Bottom >= area.Top && word.Top <= area.Bottom;
             if (!touchesArea)
                 continue;
-            if (!IsPrinted(word.Text))
+            // OCR'ın ayrı okuduğu ":" ve "," gibi basılı noktalama işaretlerini de maskeleme
+            if (!IsPrinted(word.Text) && !IsPunctuation(word.Text))
                 continue;
             for (int x = word.Left - 3; x <= word.Right + 3; x++)
             {
@@ -212,6 +234,30 @@ public class ApprovalAreaChecker
                 inkCount++;
         }
         return inkCount > width * height * FilledInkRatio;
+    }
+
+    // Kutudaki kağıdın parlaklığını en parlak piksellerden bulma
+    private static int PaperBrightness(SKBitmap image, SKRectI area)
+    {
+        List<int> values = new List<int>();
+        for (int x = area.Left; x < area.Right; x += 3)
+        {
+            for (int y = area.Top; y < area.Bottom; y += 3)
+            {
+                SKColor color = image.GetPixel(x, y);
+                values.Add((color.Red + color.Green + color.Blue) / 3);
+            }
+        }
+        if (values.Count == 0)
+            return 255;
+        values.Sort();
+        return values[(int)(values.Count * 0.9)];
+    }
+
+    // Kelimenin yalnızca basılı noktalama işaretinden oluşup oluşmadığına bakma
+    private static bool IsPunctuation(string text)
+    {
+        return text.Length > 0 && text.Length <= 2 && text.All(character => ":,.;".Contains(character));
     }
 
     // Uzun düz çizgiler tablo kenarıdır, bunları mürekkep saymama
@@ -269,11 +315,11 @@ public class ApprovalAreaChecker
     {
         foreach (OcrWord word in words)
         {
-            if (Normalize(word.Text) != first)
+            if (Normalize(word.Text) != Normalize(first))
                 continue;
             foreach (OcrWord next in words)
             {
-                if (Normalize(next.Text) == second && next.Left > word.Left &&
+                if (Normalize(next.Text) == Normalize(second) && next.Left > word.Left &&
                     Math.Abs(next.Top - word.Top) < word.Height)
                     return word;
             }
@@ -325,13 +371,59 @@ public class ApprovalAreaChecker
                     return true;
             }
         }
+
+        // Tek harfi eksik, fazla veya farklı okunan basılı kelimeyi tanıma (ör. "filde")
+        if (normalized.Length >= 5)
+        {
+            foreach (string printed in printedWords)
+            {
+                if (IsOneLetterAway(normalized, printed))
+                    return true;
+            }
+        }
         return false;
     }
 
-    // Kelimeyi büyük harfe çevirip harf dışındaki karakterleri atma
+    // İki kelimenin en fazla bir harf farkla aynı olup olmadığına bakma
+    private static bool IsOneLetterAway(string first, string second)
+    {
+        if (Math.Abs(first.Length - second.Length) > 1)
+            return false;
+
+        int i = 0;
+        int j = 0;
+        int differences = 0;
+        while (i < first.Length && j < second.Length)
+        {
+            if (first[i] == second[j])
+            {
+                i++;
+                j++;
+                continue;
+            }
+
+            differences++;
+            if (differences > 1)
+                return false;
+
+            // Uzun olan kelimede bir harf atlama, eşit uzunlukta ikisinde de ilerleme
+            if (first.Length > second.Length)
+                i++;
+            else if (second.Length > first.Length)
+                j++;
+            else
+            {
+                i++;
+                j++;
+            }
+        }
+        return differences + (first.Length - i) + (second.Length - j) <= 1;
+    }
+
+    // Kelimeyi büyük harfe çevirip harf dışını atma, OCR hatası için İ ile I'yı eşitleme
     private static string Normalize(string text)
     {
-        string upper = text.ToUpper(TurkishCulture);
+        string upper = text.ToUpper(TurkishCulture).Replace('İ', 'I');
         return string.Concat(upper.Where(char.IsLetter));
     }
 }

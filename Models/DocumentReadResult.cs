@@ -311,4 +311,8 @@ public class DocumentReadResult
     [NotMapped]
     public List<string> EmptyFields { get; set; } = new List<string>();
 
+    // Başlığı okunamadığı için boşluğu kontrol edilemeyen işveren alanlarını tutma
+    [NotMapped]
+    public List<string> UncheckedEmployerFields { get; set; } = new List<string>();
+
 }

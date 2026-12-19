@@ -93,6 +93,7 @@ public sealed class Ek16FieldExtractor
             ? NormalizeDocumentText(content.Text)
             : PreparePositionedText(content.PositionedText);
         result.EmptyFields = FindEmptyFields(normalizedText);
+        result.UncheckedEmployerFields = FindUncheckedEmployerFields(normalizedText);
 
         // "BÖLÜMÜ" başlığı okunamadıysa bölümü tek başına duran satırdan alma
         if (string.IsNullOrWhiteSpace(result.Department) && content.PositionedText != null)
@@ -198,6 +199,22 @@ public sealed class Ek16FieldExtractor
             AddEmptyFields(employerText, EmployerFields, emptyFields);
         }
         return emptyFields;
+    }
+
+    // Başlığı bulunamayan işveren alanlarını boş veya dolu saymadan listeleme
+    private static List<string> FindUncheckedEmployerFields(string text)
+    {
+        List<string> uncheckedFields = new List<string>();
+        string employerText = SectionAfter(text, "İŞVEREN VEYA YETKİLİNİN");
+
+        foreach (KeyValuePair<string, string[]> field in EmployerFields)
+        {
+            if (employerText.Length == 0 || FindLabel(employerText, field.Value) == null)
+            {
+                uncheckedFields.Add(field.Key);
+            }
+        }
+        return uncheckedFields;
     }
 
     private static void AddEmptyFields(string text, Dictionary<string, string[]> fields, List<string> emptyFields)
@@ -309,8 +326,8 @@ public sealed class Ek16FieldExtractor
             return;
         }
 
-        Match identity = Regex.Match(studentText,
-            @"T\s*\.?\s*C\s*\.?\s+KİMLİK\s+NO\s*/\s*(\d{11})\s*(Foreign|Yabancı|TC)?", RegexOptions.IgnoreCase);
+        Match identity = Regex.Match(JoinSpacedDigits(studentText),
+            @"T\s*\.?\s*C\s*\.?\s+KİMLİK\s+NO\s*/\s*(\d{11})(?!\d)\s*(Foreign|Yabancı|TC)?", RegexOptions.IgnoreCase);
         if (!identity.Success)
         {
             return;
@@ -364,7 +381,7 @@ public sealed class Ek16FieldExtractor
         string nearby = string.Join(" ", nearbyLines);
 
         // Tek e-posta veya telefon bulunursa öğrenciye ait olduğundan emin olma
-        MatchCollection emails = Regex.Matches(nearby, @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
+        MatchCollection emails = Regex.Matches(JoinSpacedEmail(nearby), @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
         MatchCollection phones = Regex.Matches(nearby, @"(?<!\d)(?:\+?90\s*)?0?5\d[\d\s()/-]{8,15}(?!\d)");
         if (emails.Count == 1)
         {
@@ -409,11 +426,23 @@ public sealed class Ek16FieldExtractor
         return parts[0].Trim();
     }
 
+    // OCR'ın aralıklı okuduğu rakamları birleştirme (ör. "123 456 789 50" → "12345678950")
+    private static string JoinSpacedDigits(string value)
+    {
+        return Regex.Replace(value, @"(?<=\d) +(?=\d)", "");
+    }
+
+    // OCR'ın e-postada "@" ve nokta çevresine eklediği boşlukları silme
+    private static string JoinSpacedEmail(string value)
+    {
+        return Regex.Replace(value, @"\s*([@.])\s*", "$1");
+    }
+
     // Kimlik numarasını ve uyruk bilgisini okuma
     private static void ReadIdentityAndNationality(string text, DocumentReadResult result)
     {
         string value = ReadValue(text, "T.C. KİMLİK NO / UYRUĞU", "T.C. KİMLİK NO/UYRUĞU");
-        Match identity = Regex.Match(value, @"(?<!\d)\d{11}(?!\d)");
+        Match identity = Regex.Match(JoinSpacedDigits(value), @"(?<!\d)\d{11}(?!\d)");
 
         if (value.Contains("yabancı", StringComparison.OrdinalIgnoreCase) ||
             identity.Success && identity.Value.StartsWith("99"))
@@ -454,7 +483,7 @@ public sealed class Ek16FieldExtractor
     private static void ReadContactDetails(string text, DocumentReadResult result)
     {
         string value = ReadValue(text, "E-POSTA ADRESİ / TELEFON NO", "E-POSTA ADRESİ/TELEFON NO");
-        Match email = Regex.Match(value, @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
+        Match email = Regex.Match(JoinSpacedEmail(value), @"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}");
         Match phone = Regex.Match(value, @"(?:\+?90\s*)?0?\d[\d\s()/-]{8,15}");
 
         if (email.Success)
@@ -463,7 +492,7 @@ public sealed class Ek16FieldExtractor
         }
         if (phone.Success)
         {
-            result.PhoneNumber = Regex.Replace(phone.Value, @"\s+", " ").Trim();
+            result.PhoneNumber = Regex.Replace(phone.Value, @"\s+", " ").Trim(' ', '/', '-');
         }
     }
 

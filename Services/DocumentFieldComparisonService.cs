@@ -6,6 +6,9 @@ namespace StajYonetimSistemi.Services;
 
 public sealed class DocumentFieldComparisonService
 {
+    // Boş bırakılabilen işyeri alanlarını tanımlama
+    private static readonly string[] OptionalFields = { "EmployerFaxNumber", "EmployerWebsite" };
+
     // Ek-16 mühendis sayısı kuralını profil karşılaştırmasından ayrı denetleme
     public DocumentRuleResult ValidateEngineerCount(DocumentReadResult document)
     {
@@ -78,12 +81,16 @@ public sealed class DocumentFieldComparisonService
             FieldComparisonResult item = results[index];
             if (item.Status == FieldComparisonStatus.Unreadable && document.EmptyFields.Contains(item.FieldName))
             {
+                // Faks ve web adresi belgede de formda da boşsa eşleşmiş sayma (şartname 6.1)
+                bool optionalBothEmpty = OptionalFields.Contains(item.FieldName) &&
+                    string.IsNullOrWhiteSpace(item.FormValue);
+
                 results[index] = new FieldComparisonResult
                 {
                     FieldName = item.FieldName,
                     DocumentValue = item.DocumentValue,
                     FormValue = item.FormValue,
-                    Status = FieldComparisonStatus.DocumentEmpty
+                    Status = optionalBothEmpty ? FieldComparisonStatus.Match : FieldComparisonStatus.DocumentEmpty
                 };
             }
         }
@@ -239,6 +246,28 @@ public sealed class DocumentFieldComparisonService
                 Status = DocumentRuleStatus.Error,
                 Message = "İşveren kısmında boş alan var: " + string.Join(", ", emptyNames) + ".",
                 BlocksApproval = true
+            };
+        }
+
+        // Başlığı okunamayan alanı dolu saymadan admine kontrol ettirme
+        List<string> uncheckedNames = new List<string>();
+        foreach (var item in names)
+        {
+            if (document.UncheckedEmployerFields.Contains(item.Key))
+            {
+                uncheckedNames.Add(item.Value);
+            }
+        }
+
+        if (uncheckedNames.Count > 0)
+        {
+            return new DocumentRuleResult
+            {
+                FieldName = "EmployerSection",
+                Status = DocumentRuleStatus.Warning,
+                Message = "İşveren kısmında kontrol edilemeyen alan var: " + string.Join(", ", uncheckedNames) +
+                    "; admin belge üzerinde kontrol etmeli.",
+                BlocksApproval = false
             };
         }
 

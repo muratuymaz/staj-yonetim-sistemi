@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace StajYonetimSistemi.Services;
 
 public static class AcademicYearValidator
@@ -13,7 +15,9 @@ public static class AcademicYearValidator
     {
         if (string.IsNullOrWhiteSpace(academicYear)) return false;
 
-        string[] parts = academicYear.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // OCR'ın "2025 - 2026" diye okuduğu yılda tire çevresindeki boşlukları silme
+        string cleanYear = Regex.Replace(academicYear.Trim(), @"\s*-\s*", "-");
+        string[] parts = cleanYear.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string[] years = parts[0].Split('-');
         if (parts.Length > 2 || years.Length != 2 || years[0].Length != 4 || years[1].Length != 4 ||
             !int.TryParse(years[0], out int firstYear) || !int.TryParse(years[1], out int secondYear) ||

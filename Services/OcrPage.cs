@@ -141,3 +141,32 @@ public class OcrSelectionMark
     public int CenterX { get; set; }
     public int CenterY { get; set; }
 }
+
+// OCR ile okunan bir kelimeyi ve sayfadaki kutusunu tutma
+public class OcrWord
+{
+    public string Text { get; set; } = "";
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Right { get; set; }
+    public int Bottom { get; set; }
+
+    public int Height
+    {
+        get { return Bottom - Top; }
+    }
+}
+
+// Azure'un bulduğu bir tablo hücresinin yerini ve metnini tutma
+public class OcrTableCell
+{
+    public int Table { get; set; }
+    public int Row { get; set; }
+    public int Column { get; set; }
+    public int ColumnSpan { get; set; } = 1;
+    public string Text { get; set; } = "";
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Right { get; set; }
+    public int Bottom { get; set; }
+}

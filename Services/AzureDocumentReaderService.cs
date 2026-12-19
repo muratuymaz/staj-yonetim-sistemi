@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using SkiaSharp;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace StajYonetimSistemi.Services;
 
@@ -82,12 +81,6 @@ public class AzureDocumentReaderService
             }
 
             int? status = FindHealthAid(page);
-            // Kutular okunamazsa PDF'nin kendi metnindeki açık işaretleri kontrol etme
-            if (status == null)
-            {
-                string pageText = ContentOrderTextExtractor.GetText(pdf.GetPage(pageIndex + 1));
-                status = HealthAidCheckboxDetector.DetectPdfSelection(pageText);
-            }
             if (status != null)
             {
                 healthStatuses.Add(status.Value);

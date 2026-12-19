@@ -296,17 +296,3 @@ public static class Ek16TableReader
         return null;
     }
 }
-
-// Azure'un bulduğu bir tablo hücresinin yerini ve metnini tutma
-public class OcrTableCell
-{
-    public int Table { get; set; }
-    public int Row { get; set; }
-    public int Column { get; set; }
-    public int ColumnSpan { get; set; } = 1;
-    public string Text { get; set; } = "";
-    public int Left { get; set; }
-    public int Top { get; set; }
-    public int Right { get; set; }
-    public int Bottom { get; set; }
-}

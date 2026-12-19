@@ -64,6 +64,10 @@ public sealed class Ek16FieldExtractor
         { "EmployerContactPhone", new[] { "TELEFON NO" } }
     };
 
+    // Word belgesinde boş ve işaretli kutu olarak yazılabilen karakterleri tanımlama
+    private const string EmptyBoxes = "□☐0OoD";
+    private const string CheckedBoxes = "☑☒✓✔✗✘XxV";
+
     // El yazısında rakamla karışan harfleri ve karşılıklarını tanımlama
     private static readonly Dictionary<char, char> DigitLookalikes = new Dictionary<char, char>
     {
@@ -499,7 +503,7 @@ public sealed class Ek16FieldExtractor
     // İşaretlenen sağlık yardımı seçeneğini okuma
     private static void ReadHealthAidStatus(string text, DocumentReadResult result)
     {
-        result.HealthAidStatus = HealthAidCheckboxDetector.DetectFromText(ReadValue(text, "SAĞLIK YARDIM STATÜSÜ"));
+        result.HealthAidStatus = DetectHealthAidFromText(ReadValue(text, "SAĞLIK YARDIM STATÜSÜ"));
     }
 
     // Tarih bilgisini bilinen biçimlerden biriyle okuma
@@ -683,5 +687,60 @@ public sealed class Ek16FieldExtractor
         return Regex.Escape(label.Replace(" / ", "/"))
             .Replace("İ", "[İi]")
             .Replace("I", "[Iı]");
+    }
+
+    // OCR metnindeki "1-☐ 2-☑ 3-☐ ..." gibi kutu sembollerinden işaretli seçeneği bulma
+    private static int? DetectHealthAidFromText(string text)
+    {
+        Dictionary<int, bool> boxes = new Dictionary<int, bool>();
+        foreach (Match match in Regex.Matches(text ?? "", @"(?<!\d)([1-6])\s*[-–.]\s*(\S)(?=\s|$)"))
+        {
+            int number = int.Parse(match.Groups[1].Value);
+            char box = match.Groups[2].Value[0];
+
+            bool isChecked;
+            if (CheckedBoxes.Contains(box))
+            {
+                isChecked = true;
+            }
+            else if (EmptyBoxes.Contains(box))
+            {
+                isChecked = false;
+            }
+            else
+            {
+                // "1-Genel Sağlık..." gibi açıklama satırlarını atlama
+                continue;
+            }
+
+            // Aynı numara iki kez kutu olarak okunduysa sonuca güvenmeme
+            if (boxes.ContainsKey(number))
+            {
+                return null;
+            }
+            boxes[number] = isChecked;
+        }
+
+        // OCR bir kutuyu atlayabildiği için en az 5 kutu okunmadan karar vermeme
+        if (boxes.Count < 5)
+        {
+            return null;
+        }
+
+        int? marked = null;
+        foreach (KeyValuePair<int, bool> box in boxes)
+        {
+            if (!box.Value)
+            {
+                continue;
+            }
+            // Birden fazla işaretli kutu varsa seçimi belirsiz sayma
+            if (marked != null)
+            {
+                return null;
+            }
+            marked = box.Key;
+        }
+        return marked;
     }
 }

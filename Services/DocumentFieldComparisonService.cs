@@ -9,55 +9,29 @@ public sealed class DocumentFieldComparisonService
     // Boş bırakılabilen işyeri alanlarını tanımlama
     private static readonly string[] OptionalFields = { "EmployerFaxNumber", "EmployerWebsite" };
 
-    // Ek-16 mühendis sayısı kuralını profil karşılaştırmasından ayrı denetleme
+    // Madde 6.4 onay alanı kurallarını ortak DocumentRule türünde tutma
+    private static readonly List<DocumentRule> ApprovalRules = new List<DocumentRule>
+    {
+        new StudentApprovalRule(),
+        new AdvisorApprovalRule(),
+        new EmployerSectionRule(),
+        new EmployerSignatureRule(),
+        new EmployerStampRule()
+    };
+
+    // Madde 6.3 tarih ve dönem kurallarını ortak DocumentRule türünde tutma
+    private static readonly List<DocumentRule> DateRules = new List<DocumentRule>
+    {
+        new AcademicYearRule(),
+        new SubmissionDeadlineRule()
+    };
+
+    private static readonly DocumentRule EngineerRule = new EngineerCountRule();
+
+    // Madde 6.5: mühendis sayısı kuralını profil karşılaştırmasından ayrı denetleme
     public DocumentRuleResult ValidateEngineerCount(DocumentReadResult document)
     {
-        ArgumentNullException.ThrowIfNull(document);
-
-        int? count = document.EngineerCount;
-        if (!count.HasValue)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EngineerCount",
-                Status = DocumentRuleStatus.Unreadable,
-                Message = "Mühendis sayısı belgeden okunamadı; bilgi kontrol edilmeli.",
-                BlocksApproval = true
-            };
-        }
-
-        if (count.Value < 1)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EngineerCount",
-                DocumentValue = count.Value,
-                Status = DocumentRuleStatus.Error,
-                Message = "Mühendis sayısı en az 1 olmalıdır.",
-                BlocksApproval = true
-            };
-        }
-
-        if (count.Value < 5)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EngineerCount",
-                DocumentValue = count.Value,
-                Status = DocumentRuleStatus.Warning,
-                Message = "Mühendis sayısı 5'in altında. Mezun olunan mühendislik bölümü sorulup doğrulanmalı.",
-                BlocksApproval = false
-            };
-        }
-
-        return new DocumentRuleResult
-        {
-            FieldName = "EngineerCount",
-            DocumentValue = count.Value,
-            Status = DocumentRuleStatus.Valid,
-            Message = "Mühendis sayısı kuralı uygun.",
-            BlocksApproval = false
-        };
+        return EngineerRule.Check(new DocumentRuleContext(document, null, DateTime.UtcNow));
     }
 
     // Belgeden okunan bilgileri öğrenci formuyla karşılaştırma
@@ -100,240 +74,24 @@ public sealed class DocumentFieldComparisonService
     // Madde 6.4: onay kısımlarının boş, işveren kısmının dolu olduğunu kontrol etme
     public List<DocumentRuleResult> ValidateApprovalAreas(DocumentReadResult document)
     {
-        ArgumentNullException.ThrowIfNull(document);
-
-        List<DocumentRuleResult> rules = new List<DocumentRuleResult>();
-        rules.Add(CheckMustBeEmpty("StudentApproval", "Öğrenci onay kısmı", document.StudentApprovalAreaFilled));
-        rules.Add(CheckMustBeEmpty("AdvisorApproval", "Staj danışmanı onay kısmı", document.AdvisorApprovalAreaFilled));
-        rules.Add(CheckEmployerFields(document));
-        rules.Add(CheckEmployerSignature(document.EmployerSignaturePresent));
-        rules.Add(CheckEmployerStamp(document.EmployerStampPresent));
-        return rules;
+        return RunRules(ApprovalRules, new DocumentRuleContext(document, null, DateTime.UtcNow));
     }
 
     // Madde 6.3: dönem ve staj tarihlerini, 30 gün önce teslim kuralını kontrol etme
     public List<DocumentRuleResult> ValidateDates(DocumentReadResult document, StudentProfileForm form, DateTime submittedAtUtc)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        ArgumentNullException.ThrowIfNull(form);
-
-        string academicYear = form.AcademicYear;
-        if (!string.IsNullOrWhiteSpace(document.AcademicYear))
-        {
-            academicYear = document.AcademicYear;
-        }
-
-        DateTime startDate = form.InternshipStartDate;
-        if (document.InternshipStartDate != null)
-        {
-            startDate = document.InternshipStartDate.Value;
-        }
-
-        DateTime endDate = form.InternshipEndDate;
-        if (document.InternshipEndDate != null)
-        {
-            endDate = document.InternshipEndDate.Value;
-        }
-
-        List<DocumentRuleResult> rules = new List<DocumentRuleResult>();
-
-        if (AcademicYearValidator.IsValid(academicYear, startDate, endDate))
-        {
-            rules.Add(new DocumentRuleResult
-            {
-                FieldName = "AcademicYearPeriod",
-                Status = DocumentRuleStatus.Valid,
-                Message = $"Öğretim yılı ({academicYear}) staj tarihleriyle uyumlu.",
-                BlocksApproval = false
-            });
-        }
-        else
-        {
-            rules.Add(new DocumentRuleResult
-            {
-                FieldName = "AcademicYearPeriod",
-                Status = DocumentRuleStatus.Error,
-                Message = $"Öğretim yılı ({academicYear}) ile staj tarihleri uyumlu değil. " +
-                          "Yıllar ardışık olmalı (örn. 2025-2026 Bahar) ve staj seçilen dönemin içinde kalmalı.",
-                BlocksApproval = true
-            });
-        }
-
-        string? deadlineError = StudentProfileService.GetDocumentDeadlineError(startDate, submittedAtUtc);
-        if (deadlineError == null)
-        {
-            rules.Add(new DocumentRuleResult
-            {
-                FieldName = "SubmissionDeadline",
-                Status = DocumentRuleStatus.Valid,
-                Message = "Belge staj başlangıcından en az 30 gün önce teslim ediliyor.",
-                BlocksApproval = false
-            });
-        }
-        else
-        {
-            rules.Add(new DocumentRuleResult
-            {
-                FieldName = "SubmissionDeadline",
-                Status = DocumentRuleStatus.Error,
-                Message = deadlineError,
-                BlocksApproval = true
-            });
-        }
-
-        return rules;
+        return RunRules(DateRules, new DocumentRuleContext(document, form, submittedAtUtc));
     }
 
-    // Öğrenci ve danışman onay kutularının boş olduğunu kontrol etme
-    private static DocumentRuleResult CheckMustBeEmpty(string field, string name, bool? filled)
+    // Her kuralı ortak Check metoduyla, kendi kontrolünü yapacak şekilde çalıştırma
+    private static List<DocumentRuleResult> RunRules(List<DocumentRule> rules, DocumentRuleContext context)
     {
-        if (filled == null)
+        List<DocumentRuleResult> results = new List<DocumentRuleResult>();
+        foreach (DocumentRule rule in rules)
         {
-            return new DocumentRuleResult
-            {
-                FieldName = field,
-                Status = DocumentRuleStatus.Unreadable,
-                Message = $"{name} belgede bulunamadı; admin tarafından kontrol edilmeli.",
-                BlocksApproval = false
-            };
+            results.Add(rule.Check(context));
         }
-
-        if (filled == true)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = field,
-                Status = DocumentRuleStatus.Error,
-                Message = $"{name} boş olmalı, ancak belgede doldurulmuş.",
-                BlocksApproval = true
-            };
-        }
-
-        return new DocumentRuleResult
-        {
-            FieldName = field,
-            Status = DocumentRuleStatus.Valid,
-            Message = $"{name} boş.",
-            BlocksApproval = false
-        };
-    }
-
-    // İşveren veya yetkilinin adı, unvanı, e-postası ve telefonunun dolu olduğuna bakma
-    private static DocumentRuleResult CheckEmployerFields(DocumentReadResult document)
-    {
-        Dictionary<string, string> names = new Dictionary<string, string>
-        {
-            { "EmployerOrAuthorizedPerson", "adı soyadı" },
-            { "EmployerTitle", "görev/unvanı" },
-            { "EmployerContactEmail", "e-posta adresi" },
-            { "EmployerContactPhone", "telefon numarası" }
-        };
-
-        List<string> emptyNames = new List<string>();
-        foreach (var item in names)
-        {
-            if (document.EmptyFields.Contains(item.Key))
-            {
-                emptyNames.Add(item.Value);
-            }
-        }
-
-        if (emptyNames.Count > 0)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EmployerSection",
-                Status = DocumentRuleStatus.Error,
-                Message = "İşveren kısmında boş alan var: " + string.Join(", ", emptyNames) + ".",
-                BlocksApproval = true
-            };
-        }
-
-        // Başlığı okunamayan alanı dolu saymadan admine kontrol ettirme
-        List<string> uncheckedNames = new List<string>();
-        foreach (var item in names)
-        {
-            if (document.UncheckedEmployerFields.Contains(item.Key))
-            {
-                uncheckedNames.Add(item.Value);
-            }
-        }
-
-        if (uncheckedNames.Count > 0)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EmployerSection",
-                Status = DocumentRuleStatus.Warning,
-                Message = "İşveren kısmında kontrol edilemeyen alan var: " + string.Join(", ", uncheckedNames) +
-                    "; admin belge üzerinde kontrol etmeli.",
-                BlocksApproval = false
-            };
-        }
-
-        return new DocumentRuleResult
-        {
-            FieldName = "EmployerSection",
-            Status = DocumentRuleStatus.Valid,
-            Message = "İşveren kısmındaki alanlarda boş bulunmadı.",
-            BlocksApproval = false
-        };
-    }
-
-    private static DocumentRuleResult CheckEmployerSignature(bool? present)
-    {
-        if (present == null)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EmployerSignature",
-                Status = DocumentRuleStatus.Unreadable,
-                Message = "İşveren imza alanı bulunamadı; admin tarafından kontrol edilmeli.",
-                BlocksApproval = false
-            };
-        }
-
-        if (present == false)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EmployerSignature",
-                Status = DocumentRuleStatus.Error,
-                Message = "İşveren imza/kaşe alanı boş. Belge işyerine imzalatılmalı.",
-                BlocksApproval = true
-            };
-        }
-
-        return new DocumentRuleResult
-        {
-            FieldName = "EmployerSignature",
-            Status = DocumentRuleStatus.Valid,
-            Message = "İşveren imza alanı dolu.",
-            BlocksApproval = false
-        };
-    }
-
-    // Kaşe imzadan güvenilir şekilde ayrılamadığı için yalnızca uyarı olarak raporlama
-    private static DocumentRuleResult CheckEmployerStamp(bool? present)
-    {
-        if (present == true)
-        {
-            return new DocumentRuleResult
-            {
-                FieldName = "EmployerStamp",
-                Status = DocumentRuleStatus.Valid,
-                Message = "İmza alanında kaşe bulundu.",
-                BlocksApproval = false
-            };
-        }
-
-        return new DocumentRuleResult
-        {
-            FieldName = "EmployerStamp",
-            Status = present == null ? DocumentRuleStatus.Unreadable : DocumentRuleStatus.Warning,
-            Message = "Kaşe tespit edilemedi; admin belge üzerinde kontrol etmeli.",
-            BlocksApproval = false
-        };
+        return results;
     }
 
     // Ek-16 işyeri ve işveren alanlarını kayıtlı formla karşılaştırma

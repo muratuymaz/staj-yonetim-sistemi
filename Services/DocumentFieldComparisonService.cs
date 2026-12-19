@@ -90,7 +90,7 @@ public sealed class DocumentFieldComparisonService
         return results;
     }
 
-    // Madde 6.4: öğrenci ve danışman onay kısmı boş, işveren kısmı imza ve kaşe dahil dolu olmalı
+    // Madde 6.4: onay kısımları boş, işveren kısmı imza ve kaşeyle dolu olmalı
     public List<DocumentRuleResult> ValidateApprovalAreas(DocumentReadResult document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -104,8 +104,7 @@ public sealed class DocumentFieldComparisonService
         return rules;
     }
 
-    // Madde 6.3: öğretim yılı ve dönem staj tarihleriyle uyumlu olmalı, belge stajdan en az 30 gün önce teslim edilmeli
-    // Belgeden okunan değerler kullanılır, okunamayan değer yerine formdaki değer alınır
+    // Madde 6.3: dönem ve staj tarihlerini, 30 gün önce teslim kuralını kontrol etme
     public List<DocumentRuleResult> ValidateDates(DocumentReadResult document, StudentProfileForm form, DateTime submittedAtUtc)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -294,7 +293,7 @@ public sealed class DocumentFieldComparisonService
             {
                 FieldName = "EmployerStamp",
                 Status = DocumentRuleStatus.Valid,
-                Message = "İmza alanında kaşe yazısı bulundu.",
+                Message = "İmza alanında kaşe bulundu.",
                 BlocksApproval = false
             };
         }
@@ -313,7 +312,7 @@ public sealed class DocumentFieldComparisonService
         DocumentReadResult document,
         WorkplaceInformation? workplace)
     {
-        // Ek-16'da yetkili adı ve unvanı ayrı alanlardır.
+        // Ek-16'da yetkili adı ve unvanı ayrı alanlardır
         string? authorizedPerson = workplace?.ContactName;
 
         return new List<FieldComparisonResult>
@@ -659,10 +658,11 @@ public sealed class DocumentFieldComparisonService
             value = "";
         }
 
-        // OCR noktalama çevresine boşluk ekleyip silebildiği için "Mah. No:1" ile "Mah.No : 1" aynı sayılır
+        // Noktalama çevresindeki boşlukları silme, "Mah. No:1" ile "Mah.No : 1" aynı sayılır
         string normalized = Regex.Replace(value, @"\s+", " ");
         normalized = Regex.Replace(normalized, @"\s*([.,:;/()\-])\s*", "$1");
-        return normalized.Trim().ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
+        // Belgeden okunan değerin sonundaki nokta silindiği için "A.Ş." ile "A.Ş" aynı sayılır
+        return normalized.Trim().TrimEnd('.').ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
     }
 
     // Web adresini karşılaştırma, formdaki alan "https://" ister, Ek-16'ya ise genelde yazılmaz

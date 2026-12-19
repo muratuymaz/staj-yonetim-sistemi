@@ -4,7 +4,7 @@ using SkiaSharp;
 
 namespace StajYonetimSistemi.Services;
 
-// Ek-16 görüntüsünde onay kutularının boş olup olmadığını ve işveren imza/kaşe alanını kontrol etme
+// Ek-16'da onay alanlarının boşluğunu ve işveren imza/kaşesini kontrol etme
 public class ApprovalAreaChecker
 {
     // Onay kutularında ve imza alanında önceden basılı olan kelimeler
@@ -16,6 +16,9 @@ public class ApprovalAreaChecker
 
     // Bir alanın dolu sayılması için gereken en az mürekkep oranı (alan pikselinin binde 2'si)
     private const double FilledInkRatio = 0.002;
+
+    // İmza alanında kaşe sayılması için gereken en az renkli mürekkep oranı (%4,5)
+    private const double ColoredStampRatio = 0.045;
 
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -118,14 +121,36 @@ public class ApprovalAreaChecker
         SKRectI signatureArea = new SKRectI(left, Math.Max(0, top), pageRight, Math.Min(image.Height - 1, bottom));
         result.EmployerSignaturePresent = IsFilled(image, signatureArea, words);
 
-        // Kaşede genellikle firma adı yazar, alanda en az iki okunabilir kelime varsa kaşe sayma
+        // Alanda en az iki okunabilir kelime varsa kaşe sayma, yoksa renkli mürekkebe bakma
         int stampWords = 0;
         foreach (OcrWord word in WordsInside(words, signatureArea))
         {
             if (!IsPrinted(word.Text) && Normalize(word.Text).Length >= 3)
                 stampWords++;
         }
-        result.EmployerStampPresent = result.EmployerSignaturePresent == true && stampWords >= 2;
+        // Mavi imza alanın %3'ü kadarını kapladığı için renkli kaşe eşiği %4,5 seçildi
+        bool hasColoredStamp = MeasureColoredInk(image, signatureArea) > ColoredStampRatio;
+        result.EmployerStampPresent = result.EmployerSignaturePresent == true && (stampWords >= 2 || hasColoredStamp);
+    }
+
+    // Alandaki renkli (mavi, mor, kırmızı) mürekkep piksellerinin oranını hesaplama
+    private static double MeasureColoredInk(SKBitmap image, SKRectI area)
+    {
+        int colored = 0;
+        int total = 0;
+        for (int x = area.Left; x < area.Right; x++)
+        {
+            for (int y = area.Top; y < area.Bottom; y++)
+            {
+                total++;
+                SKColor color = image.GetPixel(x, y);
+                int max = Math.Max(color.Red, Math.Max(color.Green, color.Blue));
+                int min = Math.Min(color.Red, Math.Min(color.Green, color.Blue));
+                if (color.Alpha > 128 && max - min > 60 && (color.Red + color.Green + color.Blue) / 3 < 200)
+                    colored++;
+            }
+        }
+        return total == 0 ? 0 : (double)colored / total;
     }
 
     // Alanda basılı olmayan, harf içeren bir kelime varsa el yazısı kabul etme
@@ -140,7 +165,7 @@ public class ApprovalAreaChecker
         return false;
     }
 
-    // Basılı kelimeler ve tablo çizgileri dışındaki koyu pikselleri sayıp alanın dolu olup olmadığına karar verme
+    // Basılı yazı ve çizgiler dışındaki koyu piksellerle alanın dolu olup olmadığına bakma
     private bool IsFilled(SKBitmap image, SKRectI area, List<OcrWord> words)
     {
         int width = area.Width;
@@ -282,8 +307,7 @@ public class ApprovalAreaChecker
         if (printedWords.Contains(normalized))
             return true;
 
-        // OCR basılı kelimenin son harflerini yanlış okuyabilir (ör. "sıfatına" → "sıfatıma"),
-        // son iki harfi dışında basılı bir kelimeyle aynıysa basılı sayma
+        // Son iki harfi dışında basılı kelimeyle aynıysa basılı sayma (ör. "sıfatıma")
         if (normalized.Length >= 6)
         {
             string start = normalized.Substring(0, normalized.Length - 2);

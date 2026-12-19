@@ -19,7 +19,10 @@ public sealed class DocumentReaderService
         string filePath,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            throw new ArgumentException("Dosya yolu boş olamaz.");
+        }
 
         string extension = Path.GetExtension(filePath).ToLowerInvariant();
         foreach (DocumentReader reader in readers)

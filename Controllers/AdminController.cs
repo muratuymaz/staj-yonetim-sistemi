@@ -155,7 +155,7 @@ namespace StajYonetimSistemi.Controllers
                 engineerCountRule is { BlocksApproval: false } &&
                 documentRules != null && !documentRules.Any(rule => rule.BlocksApproval);
 
-            string statusText = GetDocumentStatus(document).Text;
+            string statusText = GetDocumentStatusText(document);
             return Json(new
             {
                 studentId,
@@ -182,7 +182,7 @@ namespace StajYonetimSistemi.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ApproveProfile(int studentId, CancellationToken cancellationToken)
         {
-            var review = await LoadProfileReview(studentId, cancellationToken);
+            ProfileReview review = await LoadProfileReview(studentId, cancellationToken);
             if (review.Student == null)
                 return NotFound("Öğrenci bulunamadı.");
 
@@ -204,7 +204,7 @@ namespace StajYonetimSistemi.Controllers
             int studentId,
             CancellationToken cancellationToken)
         {
-            var review = await LoadProfileReview(studentId, cancellationToken);
+            ProfileReview review = await LoadProfileReview(studentId, cancellationToken);
             if (review.Student == null)
                 return NotFound("Öğrenci bulunamadı.");
 
@@ -557,7 +557,8 @@ namespace StajYonetimSistemi.Controllers
             Dictionary<int, Document> latestDocuments)
         {
             latestDocuments.TryGetValue(student.Id, out Document? document);
-            (string statusKey, string statusText) = GetDocumentStatus(document);
+            string statusKey = GetDocumentStatusKey(document);
+            string statusText = GetDocumentStatusText(document);
 
             return new AdminStudentViewModel
             {
@@ -577,42 +578,57 @@ namespace StajYonetimSistemi.Controllers
             };
         }
 
-        private static (string Key, string Text) GetDocumentStatus(Document? document)
+        // Belge durumunu listede renk ve filtre için kullanılan anahtara çevirme
+        private static string GetDocumentStatusKey(Document? document)
         {
             if (document == null)
-            {
-                return ("not-uploaded", "Yüklenmedi");
-            }
+                return "not-uploaded";
 
             string status = document.Status.Trim().ToLowerInvariant();
+            if (status == "profileapproved" || status == "approved")
+                return "approved";
+            if (status == "profileneedscorrection" || status == "missing" || status == "incomplete")
+                return "missing";
+            if (status == "completed")
+                return "completed";
+            return "reviewing";
+        }
 
-            return status switch
-            {
-                "uploaded" or "reviewing" => ("reviewing", "İnceleniyor"),
-                "profilereviewing" => ("reviewing", "Form incelemede"),
-                "profileapproved" => ("approved", "Form onaylandı"),
-                "profileneedscorrection" => ("missing", "Form düzeltmesi bekleniyor"),
-                "missing" or "incomplete" => ("missing", "Hatalı / Eksik"),
-                "awaitingstudentapproval" => ("reviewing", "Öğrenci onayı bekleniyor"),
-                "approved" => ("approved", "Onaylandı"),
-                "completed" => ("completed", "Tamamlandı"),
-                _ => ("reviewing", document.Status)
-            };
+        // Belge durumunu listede gösterilecek Türkçe metne çevirme
+        private static string GetDocumentStatusText(Document? document)
+        {
+            if (document == null)
+                return "Yüklenmedi";
+
+            string status = document.Status.Trim().ToLowerInvariant();
+            if (status == "uploaded" || status == "reviewing")
+                return "İnceleniyor";
+            if (status == "profilereviewing")
+                return "Form incelemede";
+            if (status == "profileapproved")
+                return "Form onaylandı";
+            if (status == "profileneedscorrection")
+                return "Form düzeltmesi bekleniyor";
+            if (status == "missing" || status == "incomplete")
+                return "Hatalı / Eksik";
+            if (status == "awaitingstudentapproval")
+                return "Öğrenci onayı bekleniyor";
+            if (status == "approved")
+                return "Onaylandı";
+            if (status == "completed")
+                return "Tamamlandı";
+            return document.Status;
         }
 
         // İncelenecek öğrenci formunu ve CSV karşılaştırmasını hazırlama
-        private async Task<(
-            Student? Student,
-            Document? FormRecord,
-            TestStudent? Reference,
-            List<FieldComparisonResult>? Comparisons)> LoadProfileReview(
+        private async Task<ProfileReview> LoadProfileReview(
                 int studentId,
                 CancellationToken cancellationToken)
         {
             Student? student = await database.Students.FindAsync(
                 new object[] { studentId }, cancellationToken);
             if (student == null)
-                return (null, null, null, null);
+                return new ProfileReview();
 
             Document? formRecord = await LatestDocument(studentId, cancellationToken);
             TestStudent? reference = await database.TestStudents
@@ -622,7 +638,13 @@ namespace StajYonetimSistemi.Controllers
                 ? null
                 : comparisonService.CompareStudentWithReference(student, reference);
 
-            return (student, formRecord, reference, comparisons);
+            return new ProfileReview
+            {
+                Student = student,
+                FormRecord = formRecord,
+                Reference = reference,
+                Comparisons = comparisons
+            };
         }
 
         private static string GetProfileStatusText(Document? document, bool referenceFound)
@@ -635,8 +657,17 @@ namespace StajYonetimSistemi.Controllers
                 DocumentStatus.ProfileReviewing => "Bilgi formu CSV referansıyla karşılaştırılıyor.",
                 DocumentStatus.ProfileApproved => "Form onaylandı. Öğrenci Ek-16 yükleyebilir.",
                 DocumentStatus.ProfileNeedsCorrection => "Form düzeltme için öğrenciye gönderildi.",
-                _ => GetDocumentStatus(document).Text
+                _ => GetDocumentStatusText(document)
             };
         }
+    }
+
+    // Admin onayında incelenen öğrenciyi, formunu, CSV kaydını ve karşılaştırmayı tutma
+    public class ProfileReview
+    {
+        public Student? Student { get; set; }
+        public Document? FormRecord { get; set; }
+        public TestStudent? Reference { get; set; }
+        public List<FieldComparisonResult>? Comparisons { get; set; }
     }
 }

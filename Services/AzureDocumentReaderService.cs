@@ -161,19 +161,14 @@ public class AzureDocumentReaderService
     // Görseli Azure'a gönderip sonucun hazır olmasını bekleme
     private async Task<OcrPage> AnalyzeAsync(byte[] imageBytes, CancellationToken cancellationToken)
     {
-        (string endpoint, string key) = ReadKey();
+        string[] keyLines = ReadKey();
+        string endpoint = keyLines[0];
+        string key = keyLines[1];
         HttpClient client = httpClientFactory.CreateClient();
         // Türkçe harflerin (İ, ı, ş, ğ) daha doğru okunması için belgenin dilini Türkçe bildirme
         string url = $"{endpoint.TrimEnd('/')}/documentintelligence/documentModels/prebuilt-layout:analyze?api-version={ApiVersion}&locale=tr";
 
-        HttpResponseMessage response = await SendAsync(client, () =>
-        {
-            HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, url);
-            request.Headers.Add("Ocp-Apim-Subscription-Key", key);
-            request.Content = new ByteArrayContent(imageBytes);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            return request;
-        }, cancellationToken);
+        HttpResponseMessage response = await SendAsync(client, HttpMethod.Post, url, key, imageBytes, cancellationToken);
 
         if (!response.Headers.TryGetValues("Operation-Location", out IEnumerable<string>? locations))
         {
@@ -185,12 +180,7 @@ public class AzureDocumentReaderService
         for (int attempt = 0; attempt < 30; attempt++)
         {
             await Task.Delay(2000, cancellationToken);
-            HttpResponseMessage result = await SendAsync(client, () =>
-            {
-                HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, operationUrl);
-                request.Headers.Add("Ocp-Apim-Subscription-Key", key);
-                return request;
-            }, cancellationToken);
+            HttpResponseMessage result = await SendAsync(client, HttpMethod.Get, operationUrl, key, null, cancellationToken);
 
             using JsonDocument json = JsonDocument.Parse(await result.Content.ReadAsStringAsync(cancellationToken));
             string status = json.RootElement.GetProperty("status").GetString() ?? "";
@@ -209,12 +199,24 @@ public class AzureDocumentReaderService
     // İstek sınırına takılınca Azure'un söylediği süre kadar bekleyip tekrar gönderme
     private static async Task<HttpResponseMessage> SendAsync(
         HttpClient client,
-        Func<HttpRequestMessage> createRequest,
+        HttpMethod method,
+        string url,
+        string key,
+        byte[]? body,
         CancellationToken cancellationToken)
     {
         for (int attempt = 0; attempt < MaxRetryCount; attempt++)
         {
-            HttpResponseMessage response = await client.SendAsync(createRequest(), cancellationToken);
+            // Aynı istek tekrar gönderilemediği için her denemede yeniden oluşturma
+            HttpRequestMessage request = new HttpRequestMessage(method, url);
+            request.Headers.Add("Ocp-Apim-Subscription-Key", key);
+            if (body != null)
+            {
+                request.Content = new ByteArrayContent(body);
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            }
+
+            HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
             if (response.StatusCode != HttpStatusCode.TooManyRequests)
             {
                 response.EnsureSuccessStatusCode();
@@ -228,7 +230,7 @@ public class AzureDocumentReaderService
     }
 
     // keys klasöründeki dosyadan Azure adresini ve anahtarını okuma
-    private (string Endpoint, string Key) ReadKey()
+    private string[] ReadKey()
     {
         string keyPath = configuration["AzureDocumentIntelligence:KeyPath"] ?? "keys/azure-docintel.txt";
         string fullPath = Path.GetFullPath(keyPath, environment.ContentRootPath);
@@ -245,7 +247,7 @@ public class AzureDocumentReaderService
         {
             throw new InvalidOperationException("Azure anahtar dosyasında adres ve anahtar bulunmalı.");
         }
-        return (lines[0], lines[1]);
+        return lines;
     }
 
     // PDF sayfasını PNG görseline çevirme

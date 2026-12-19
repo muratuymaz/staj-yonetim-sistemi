@@ -125,7 +125,6 @@ public sealed class Ek16FieldExtractor
     // Ek-16 metnindeki bilgileri okuma
     public DocumentReadResult Extract(string text, int documentId, string? positionedText = null, int? visualHealthAidStatus = null, bool healthAidImageChecked = false)
     {
-        ArgumentNullException.ThrowIfNull(text);
         // OCR çıktısında alanları sayfadaki satır ve sütun sırasına göre okuma
         string normalizedText = positionedText == null
             ? NormalizeDocumentText(text)
@@ -236,21 +235,21 @@ public sealed class Ek16FieldExtractor
     private static string SectionAfter(string text, string label)
     {
         int start = FindSectionStart(text, label);
-        return start >= 0 ? text[start..] : "";
+        return start >= 0 ? text.Substring(start) : "";
     }
 
     // Öğrenci bölümünü işyeri başlığına kadar alma
     private static string StudentSection(string text)
     {
         int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
-        return workplaceStart >= 0 ? text[..workplaceStart] : text;
+        return workplaceStart >= 0 ? text.Substring(0, workplaceStart) : text;
     }
 
     // Aynı başlıklar karışmasın diye işyeri bölümünü ayrı alma
     private static string WorkplaceSection(string text)
     {
         int workplaceStart = FindSectionStart(text, "STAJ YAPILAN YER");
-        return workplaceStart >= 0 ? text[workplaceStart..] : text;
+        return workplaceStart >= 0 ? text.Substring(workplaceStart) : text;
     }
 
     // Bölüm başlığının metindeki yerini bulma, bulunamazsa -1 döndürme
@@ -270,13 +269,14 @@ public sealed class Ek16FieldExtractor
             return;
 
         // Öğrenci ve danışman kutularındaki basılı yazıları tanımlama
-        string boxes = text[(studentStart.Index + studentStart.Length)..note.Index];
+        int boxesStart = studentStart.Index + studentStart.Length;
+        string boxes = text.Substring(boxesStart, note.Index - boxesStart);
         Match advisorStart = Regex.Match(boxes, @"(?<![\p{L}])Adı\s*:");
         if (!advisorStart.Success)
             return;
 
-        result.StudentApprovalAreaFilled = HasTextBesideLabels(boxes[..advisorStart.Index]);
-        result.AdvisorApprovalAreaFilled = HasTextBesideLabels(boxes[advisorStart.Index..]);
+        result.StudentApprovalAreaFilled = HasTextBesideLabels(boxes.Substring(0, advisorStart.Index));
+        result.AdvisorApprovalAreaFilled = HasTextBesideLabels(boxes.Substring(advisorStart.Index));
     }
 
     private static bool HasTextBesideLabels(string text)
@@ -549,8 +549,8 @@ public sealed class Ek16FieldExtractor
     {
         string trimmed = value.Trim();
         int space = trimmed.IndexOf(' ');
-        string firstWord = space < 0 ? trimmed : trimmed[..space];
-        string rest = space < 0 ? "" : trimmed[space..];
+        string firstWord = space < 0 ? trimmed : trimmed.Substring(0, space);
+        string rest = space < 0 ? "" : trimmed.Substring(space);
         if (firstWord.Length == 0)
             return value;
 
@@ -585,7 +585,7 @@ public sealed class Ek16FieldExtractor
         string? value = ReadWorkplaceValue(text, labels);
         MatchCollection choices = Regex.Matches(value ?? "", @"(?<![\p{L}])([EH])(?![\p{L}])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return choices.Count == 0 ? null : choices[^1].Groups[1].Value.ToUpperInvariant();
+        return choices.Count == 0 ? null : choices[choices.Count - 1].Groups[1].Value.ToUpperInvariant();
     }
 
     // Belge metnindeki başlık ve boşluk farklılıklarını düzenleme
@@ -642,7 +642,7 @@ public sealed class Ek16FieldExtractor
         foreach (string label in Labels)
         {
             Match next = Regex.Match(
-                text[valueStart..],
+                text.Substring(valueStart),
                 $@"(?<![\p{{L}}]){LabelPattern(label)}(?![\p{{L}}])",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -652,7 +652,7 @@ public sealed class Ek16FieldExtractor
             }
         }
 
-        return text[valueStart..valueEnd].Trim(' ', ':', '-', '–', '—', '.', '\t');
+        return text.Substring(valueStart, valueEnd - valueStart).Trim(' ', ':', '-', '–', '—', '.', '\t');
     }
 
     // Verilen başlıklardan metinde ilk geçenini bulma, hiçbiri yoksa null döndürme

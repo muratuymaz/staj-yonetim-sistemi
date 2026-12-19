@@ -222,15 +222,15 @@ public static class Ek16TableReader
     private static string? FindStudentLabel(string label)
     {
         // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesine bakma
-        if (label.Contains(Fold("E-POSTA")) && label.Contains(Fold("TELEFON")))
+        if (label.Contains(ReplaceDottedI("E-POSTA")) && label.Contains(ReplaceDottedI("TELEFON")))
         {
             return "E-POSTA ADRESİ/TELEFON NO";
         }
-        if (label.Contains(Fold("KİMLİK NO")) && label.Contains(Fold("UYRUĞU")))
+        if (label.Contains(ReplaceDottedI("KİMLİK NO")) && label.Contains(ReplaceDottedI("UYRUĞU")))
         {
             return "T.C. KİMLİK NO/UYRUĞU";
         }
-        if (label.StartsWith(Fold("DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI")))
+        if (label.StartsWith(ReplaceDottedI("DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI")))
         {
             return "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI";
         }
@@ -245,13 +245,13 @@ public static class Ek16TableReader
     private static string? FindWorkplaceLabel(string label)
     {
         // Eski ve yeni şablondaki yurt dışı staj başlığını birlikte tanıma
-        if (label.StartsWith(Fold("YURTDIŞI STAJ")))
+        if (label.StartsWith(ReplaceDottedI("YURTDIŞI STAJ")))
         {
             return "YURTDIŞI STAJIMI";
         }
         foreach (string start in WorkplaceLabelStarts)
         {
-            if (label.StartsWith(Fold(start)))
+            if (label.StartsWith(ReplaceDottedI(start)))
             {
                 return start;
             }
@@ -266,7 +266,7 @@ public static class Ek16TableReader
     // İşveren kısmının doluluğu için işveren bölümündeki başlığı tanıma
     private static string? FindEmployerLabel(string label)
     {
-        if (label.StartsWith(Fold("GÖREV")))
+        if (label.StartsWith(ReplaceDottedI("GÖREV")))
         {
             return "GÖREV/UNVANI";
         }
@@ -278,7 +278,7 @@ public static class Ek16TableReader
     }
 
     // Karşılaştırmada İ ile I'yı aynı saymak için İ harflerini I yapma
-    private static string Fold(string text)
+    private static string ReplaceDottedI(string text)
     {
         return text.Replace('İ', 'I');
     }
@@ -288,7 +288,7 @@ public static class Ek16TableReader
     {
         foreach (string key in labels.Keys)
         {
-            if (Fold(key) == label)
+            if (ReplaceDottedI(key) == label)
             {
                 return key;
             }

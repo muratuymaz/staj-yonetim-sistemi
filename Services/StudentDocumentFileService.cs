@@ -103,6 +103,21 @@ public class StudentDocumentFileService
         return Path.Combine(environment.ContentRootPath, "Uploads", "PendingDocuments");
     }
 
+    // Yarım bırakılıp 30 dakikadan eski kalan onaylanmamış belgeleri silme
+    public void DeleteOldPendingUploads()
+    {
+        string directory = GetPendingDirectory();
+        if (!Directory.Exists(directory))
+            return;
+
+        DateTime oldestAllowed = DateTime.UtcNow.AddMinutes(-30);
+        foreach (string filePath in Directory.GetFiles(directory))
+        {
+            if (File.GetLastWriteTimeUtc(filePath) < oldestAllowed)
+                TryDeleteUploadFile(filePath);
+        }
+    }
+
     // Oturum anahtarıyla öğrencinin geçici dosya yolunu bulma
     public string? GetPendingUploadPath(int userId)
     {

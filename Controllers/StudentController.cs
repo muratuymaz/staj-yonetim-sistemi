@@ -345,6 +345,7 @@ namespace StajYonetimSistemi.Controllers
             if (extension is not (".docx" or ".pdf" or ".jpg" or ".jpeg" or ".png"))
                 return ErrorResponse(400, "Yalnızca DOCX, PDF, JPG, JPEG ve PNG dosyaları yükleyebilirsiniz.");
 
+            documentFiles.DeleteOldPendingUploads();
             documentFiles.DeletePendingUpload(userId);
             string token = Guid.NewGuid().ToString("N");
             string pendingPath = Path.Combine(documentFiles.GetPendingDirectory(), $"{userId}_{token}{extension}");

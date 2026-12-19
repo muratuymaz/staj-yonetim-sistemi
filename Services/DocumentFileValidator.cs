@@ -1,18 +1,34 @@
-using System.Buffers.Binary;
 using DocumentFormat.OpenXml.Packaging;
-using OpenMcdf;
 using SkiaSharp;
 using UglyToad.PdfPig;
 
 namespace StajYonetimSistemi.Services;
 
-public sealed class DocumentFileValidator(ILogger<DocumentFileValidator> logger)
+// Yüklenen dosyanın boyutunu, türünü ve açılabilirliğini kontrol etme
+public class DocumentFileValidator
 {
     // Dosya boyutu sınırını ve izin verilen uzantıları belirleme
     private const long MaxFileSize = 10 * 1024 * 1024;
     private const string InvalidFileMessage = "Dosya geçersiz veya bozuk. Lütfen geçerli bir belge seçin.";
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".doc", ".docx", ".pdf", ".jpg", ".jpeg", ".png" };
+    private static readonly string[] AllowedExtensions = { ".doc", ".docx", ".pdf", ".jpg", ".jpeg", ".png" };
+
+    // Her dosya türünün başında bulunması gereken baytları tanımlama
+    private static readonly Dictionary<string, byte[]> FileSignatures = new Dictionary<string, byte[]>
+    {
+        { ".doc", new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 } },
+        { ".docx", new byte[] { 0x50, 0x4B, 0x03, 0x04 } },
+        { ".pdf", new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D } },
+        { ".png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A } },
+        { ".jpg", new byte[] { 0xFF, 0xD8, 0xFF } },
+        { ".jpeg", new byte[] { 0xFF, 0xD8, 0xFF } }
+    };
+
+    private readonly ILogger<DocumentFileValidator> logger;
+
+    public DocumentFileValidator(ILogger<DocumentFileValidator> logger)
+    {
+        this.logger = logger;
+    }
 
     // Dosyanın boyutunu, türünü ve açılabilirliğini kontrol etme
     public async Task<string?> ValidateAsync(
@@ -24,7 +40,7 @@ public sealed class DocumentFileValidator(ILogger<DocumentFileValidator> logger)
             return "Dosya boş olamaz ve en fazla 10 MB olabilir.";
         }
 
-        string extension = Path.GetExtension(file.FileName);
+        string extension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!AllowedExtensions.Contains(extension))
         {
             return "Yalnızca DOC, DOCX, PDF, JPEG ve PNG dosyaları yüklenebilir.";
@@ -32,42 +48,39 @@ public sealed class DocumentFileValidator(ILogger<DocumentFileValidator> logger)
 
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!await HasMatchingSignatureAsync(file, extension, cancellationToken))
+            // Uzantısı değiştirilmiş dosyayı başındaki baytlardan yakalama
+            if (!await HasValidFileHeaderAsync(file, extension, cancellationToken))
             {
                 return InvalidFileMessage;
             }
 
-            // Uzantıya uygun dosya kontrolünü seçme
-            string normalizedExtension = extension.ToLowerInvariant();
+            // Uzantıya uygun açılabilirlik kontrolünü seçme
             bool isReadable = false;
-
-            if (normalizedExtension == ".doc")
+            if (extension == ".doc")
             {
-                isReadable = IsReadableLegacyWord(file);
+                // Eski Word dosyasının içi okunmadığı için başındaki baytları yeterli sayma
+                isReadable = true;
             }
-            else if (normalizedExtension == ".docx")
+            else if (extension == ".docx")
             {
                 isReadable = IsReadableDocx(file);
             }
-            else if (normalizedExtension == ".pdf")
+            else if (extension == ".pdf")
             {
                 isReadable = IsReadablePdf(file);
             }
-            else if (normalizedExtension == ".jpg" || normalizedExtension == ".jpeg" ||
-                     normalizedExtension == ".png")
+            else
             {
-                isReadable = IsReadableImage(file, cancellationToken);
+                isReadable = IsReadableImage(file);
             }
 
             if (isReadable)
             {
                 return null;
             }
-
             return InvalidFileMessage;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             throw;
         }
@@ -78,41 +91,37 @@ public sealed class DocumentFileValidator(ILogger<DocumentFileValidator> logger)
         }
     }
 
-    // Dosya başlığının uzantıyla uyuşup uyuşmadığını kontrol etme
-    private static async Task<bool> HasMatchingSignatureAsync(
+    // Dosyanın başındaki baytların uzantının beklediği baytlarla aynı olup olmadığına bakma
+    private static async Task<bool> HasValidFileHeaderAsync(
         IFormFile file,
         string extension,
         CancellationToken cancellationToken)
     {
-        byte[] header = new byte[8];
+        byte[] expected = FileSignatures[extension];
+        byte[] header = new byte[expected.Length];
         int totalRead = 0;
 
-        await using (Stream stream = file.OpenReadStream())
+        using (Stream stream = file.OpenReadStream())
         {
             while (totalRead < header.Length)
             {
-                int read = await stream.ReadAsync(header.AsMemory(totalRead), cancellationToken);
+                int read = await stream.ReadAsync(header, totalRead, header.Length - totalRead, cancellationToken);
                 if (read == 0)
                 {
-                    break;
+                    return false;
                 }
                 totalRead += read;
             }
         }
 
-        // Her dosya türü için beklenen başlangıç baytlarını belirleme
-        ReadOnlySpan<byte> expected = extension.ToLowerInvariant() switch
+        for (int index = 0; index < expected.Length; index++)
         {
-            ".doc" => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1],
-            ".docx" => [0x50, 0x4B, 0x03, 0x04],
-            ".pdf" => "%PDF-"u8,
-            ".png" => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
-            ".jpg" or ".jpeg" => [0xFF, 0xD8, 0xFF],
-            _ => ReadOnlySpan<byte>.Empty
-        };
-
-        return expected.Length > 0 && totalRead >= expected.Length &&
-               header.AsSpan(0, expected.Length).SequenceEqual(expected);
+            if (header[index] != expected[index])
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // DOCX belgesinin açılıp açılmadığını kontrol etme
@@ -120,75 +129,22 @@ public sealed class DocumentFileValidator(ILogger<DocumentFileValidator> logger)
     {
         using Stream stream = file.OpenReadStream();
         using WordprocessingDocument document = WordprocessingDocument.Open(stream, false);
-        var body = document.MainDocumentPart?.Document?.Body;
-        if (body is null)
-        {
-            return false;
-        }
-
-        _ = body.Elements<DocumentFormat.OpenXml.Wordprocessing.Paragraph>().ToList();
-        return true;
+        return document.MainDocumentPart?.Document?.Body != null;
     }
 
-    // Eski Word belgesinin iç yapısını kontrol etme
-    private static bool IsReadableLegacyWord(IFormFile file)
-    {
-        using Stream stream = file.OpenReadStream();
-        using RootStorage root = RootStorage.Open(
-            stream, StorageModeFlags.StrictValidation | StorageModeFlags.LeaveOpen);
-        using CfbStream wordStream = root.OpenStream("WordDocument");
-
-        byte[] fibHeader = new byte[2];
-        wordStream.ReadExactly(fibHeader);
-        return BinaryPrimitives.ReadUInt16LittleEndian(fibHeader) == 0xA5EC &&
-               HasCompoundStream(root, "0Table", "1Table");
-    }
-
-    // Eski Word dosyasında gerekli veri akışını kontrol etme
-    private static bool HasCompoundStream(RootStorage root, string first, string second)
-    {
-        if (root.TryOpenStream(first, out CfbStream? firstTable) && firstTable is not null)
-        {
-            using (firstTable) return firstTable.Length > 0;
-        }
-
-        if (root.TryOpenStream(second, out CfbStream? secondTable) && secondTable is not null)
-        {
-            using (secondTable) return secondTable.Length > 0;
-        }
-
-        return false;
-    }
-
-    // PDF dosyasının sayfalarını okuyabildiğini kontrol etme
+    // PDF dosyasının en az bir sayfası olup olmadığını kontrol etme
     private static bool IsReadablePdf(IFormFile file)
     {
         using Stream stream = file.OpenReadStream();
         using PdfDocument document = PdfDocument.Open(stream);
-        foreach (var page in document.GetPages())
-        {
-            _ = page.Text;
-        }
         return document.NumberOfPages > 0;
     }
 
     // Görsel dosyasının açılıp açılmadığını kontrol etme
-    private static bool IsReadableImage(IFormFile file, CancellationToken cancellationToken)
+    private static bool IsReadableImage(IFormFile file)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         using Stream stream = file.OpenReadStream();
         using SKBitmap? bitmap = SKBitmap.Decode(stream);
-
-        if (bitmap == null)
-        {
-            return false;
-        }
-
-        if (bitmap.Width <= 0 || bitmap.Height <= 0)
-        {
-            return false;
-        }
-
-        return true;
+        return bitmap != null && bitmap.Width > 0 && bitmap.Height > 0;
     }
 }

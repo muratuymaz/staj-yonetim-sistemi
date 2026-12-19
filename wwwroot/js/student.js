@@ -91,19 +91,6 @@ const comparisonStatuses = {
     calculationUnavailable: "Tatil takvimi veya form bilgileri yetersiz"
 };
 
-// Onay, imza ve kaşe kurallarının sonucunu liste olarak gösterme
-function renderDocumentRules(rules) {
-    const list = document.getElementById("documentRuleList");
-    if (!list) return;
-    list.replaceChildren();
-    const statusTexts = { valid: "Uygun", error: "Hatalı", warning: "Uyarı", unreadable: "Kontrol edilemedi" };
-    for (const rule of rules ?? []) {
-        const item = document.createElement("li");
-        item.textContent = `${statusTexts[rule.status] ?? rule.status}: ${rule.message}`;
-        list.append(item);
-    }
-}
-
 // Son yüklenen Ek-16 belgesinin kontrol sonucunu gösterme
 async function loadDocumentReport() {
     const response = await fetch("/Student/Report", {

@@ -71,7 +71,7 @@ public class StudentDatasetImportService
 
             if (belongsToAnotherReference)
             {
-                result.Errors.Add($"{record.RowNumber}. satir: Kimlik numarasi veya e-posta baska bir referans kaydina ait.");
+                result.Errors.Add($"{record.RowNumber}. satır: Kimlik numarası veya e-posta başka bir referans kaydına ait.");
             }
         }
 
@@ -111,7 +111,7 @@ public class StudentDatasetImportService
         }
         catch (DbUpdateException)
         {
-            result.Errors.Add("CSV kayitlari veritabanina aktarilirken bir hata olustu.");
+            result.Errors.Add("CSV kayıtları veritabanına aktarılırken bir hata oluştu.");
             result.AddedCount = 0;
             result.UpdatedCount = 0;
         }
@@ -131,19 +131,19 @@ public class StudentDatasetImportService
 
         if (file is null || file.Length == 0)
         {
-            result.Errors.Add("Lutfen bir CSV dosyasi secin.");
+            result.Errors.Add("Lütfen bir CSV dosyası seçin.");
             return result;
         }
 
         if (file.Length > MaxFileSize)
         {
-            result.Errors.Add("CSV dosyasi en fazla 10 MB olabilir.");
+            result.Errors.Add("CSV dosyası en fazla 10 MB olabilir.");
             return result;
         }
 
         if (!Path.GetExtension(file.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase))
         {
-            result.Errors.Add("Yalnizca .csv uzantili dosyalar yuklenebilir.");
+            result.Errors.Add("Yalnızca .csv uzantılı dosyalar yüklenebilir.");
             return result;
         }
 
@@ -156,13 +156,13 @@ public class StudentDatasetImportService
         }
         catch (DecoderFallbackException)
         {
-            result.Errors.Add("CSV dosyasi UTF-8 kodlamasinda olmalidir.");
+            result.Errors.Add("CSV dosyası UTF-8 kodlamasında olmalıdır.");
             return result;
         }
 
         if (string.IsNullOrWhiteSpace(csvText))
         {
-            result.Errors.Add("CSV dosyasi bos olamaz.");
+            result.Errors.Add("CSV dosyası boş olamaz.");
             return result;
         }
 
@@ -180,7 +180,7 @@ public class StudentDatasetImportService
             string[]? headers = parser.ReadFields();
             if (headers is null || parser.EndOfData)
             {
-                result.Errors.Add("CSV dosyasinda baslik ve en az bir kayit bulunmalidir.");
+                result.Errors.Add("CSV dosyasında başlık ve en az bir kayıt bulunmalıdır.");
                 return result;
             }
 
@@ -210,13 +210,13 @@ public class StudentDatasetImportService
                 if (record != null)
                 {
                     if (!studentNumbers.Add(record.StudentNumber))
-                        result.Errors.Add($"{rowNumber}. satir: Ogrenci numarasi CSV icinde tekrar ediyor.");
+                        result.Errors.Add($"{rowNumber}. satır: Öğrenci numarası CSV içinde tekrar ediyor.");
 
                     if (!identityNumbers.Add(record.IdentityNumber))
-                        result.Errors.Add($"{rowNumber}. satir: Kimlik numarasi CSV icinde tekrar ediyor.");
+                        result.Errors.Add($"{rowNumber}. satır: Kimlik numarası CSV içinde tekrar ediyor.");
 
                     if (!emails.Add(record.Email))
-                        result.Errors.Add($"{rowNumber}. satir: E-posta adresi CSV icinde tekrar ediyor.");
+                        result.Errors.Add($"{rowNumber}. satır: E-posta adresi CSV içinde tekrar ediyor.");
 
                     result.ValidatedRows.Add(record);
                 }
@@ -225,13 +225,13 @@ public class StudentDatasetImportService
             }
 
             if (!hasDataRow)
-                result.Errors.Add("CSV dosyasinda baslik ve en az bir kayit bulunmalidir.");
+                result.Errors.Add("CSV dosyasında başlık ve en az bir kayıt bulunmalıdır.");
             else if (result.ValidatedRows.Count == 0 && result.Errors.Count == 0)
-                result.Errors.Add("CSV dosyasinda aktarilacak kayit bulunamadi.");
+                result.Errors.Add("CSV dosyasında aktarılacak kayıt bulunamadı.");
         }
         catch (MalformedLineException exception)
         {
-            result.Errors.Add($"CSV dosyasinin {exception.LineNumber}. satiri okunamadi.");
+            result.Errors.Add($"CSV dosyasının {exception.LineNumber}. satırı okunamadı.");
         }
 
         return result;
@@ -268,7 +268,7 @@ public class StudentDatasetImportService
                 headerIndexes.ContainsKey(Normalize(value)));
 
             if (alias is null)
-                errors.Add($"CSV basliginda '{column.Key}' alani bulunamadi.");
+                errors.Add($"CSV başlığında '{column.Key}' alanı bulunamadı.");
             else
                 columnIndexes[column.Key] = headerIndexes[Normalize(alias)];
         }
@@ -303,13 +303,13 @@ public class StudentDatasetImportService
         if (new[] { fullName, identityNumber, nationality, studentNumber, birthDateText,
                 address, department, academicYear, previousDaysText, email, phoneNumber, healthAidText }
             .Any(string.IsNullOrWhiteSpace))
-            rowErrors.Add("zorunlu alanlardan biri bos");
+            rowErrors.Add("zorunlu alanlardan biri boş");
 
         if (!IdentityNumberValidator.IsValid(identityNumber, nationality))
-            rowErrors.Add("kimlik numarasi uyruk secimine uygun degil");
+            rowErrors.Add("kimlik numarası uyruk seçimine uygun değil");
 
         if (!AcademicYearValidator.IsValid(academicYear, requireSemester: false))
-            rowErrors.Add("ogretim yili gecersiz");
+            rowErrors.Add("öğretim yılı geçersiz");
 
         bool validBirthDate = DateTime.TryParse(
             birthDateText, CultureInfo.GetCultureInfo("tr-TR"),
@@ -319,9 +319,9 @@ public class StudentDatasetImportService
                 DateTimeStyles.AllowWhiteSpaces, out birthDate);
 
         if (!validBirthDate)
-            rowErrors.Add("dogum tarihi gecersiz");
+            rowErrors.Add("doğum tarihi geçersiz");
         else if (birthDate.Date > DateTime.Today)
-            rowErrors.Add("dogum tarihi gelecekte olamaz");
+            rowErrors.Add("doğum tarihi gelecekte olamaz");
 
         bool validDays = int.TryParse(
             previousDaysText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int previousDays) ||
@@ -330,26 +330,26 @@ public class StudentDatasetImportService
                 CultureInfo.GetCultureInfo("tr-TR"), out previousDays);
 
         if (!validDays)
-            rowErrors.Add("onceki staj gun sayisi sayi olmalidir");
+            rowErrors.Add("önceki staj gün sayısı sayı olmalıdır");
         else if (previousDays < 0)
-            rowErrors.Add("onceki staj gun sayisi negatif olamaz");
+            rowErrors.Add("önceki staj gün sayısı negatif olamaz");
 
         if (!new EmailAddressAttribute().IsValid(email))
-            rowErrors.Add("e-posta adresi gecersiz");
+            rowErrors.Add("e-posta adresi geçersiz");
 
         bool validHealthStatus = int.TryParse(Normalize(healthAidText), out int healthAidStatus) &&
             healthAidStatus is >= 1 and <= 6;
         if (!validHealthStatus)
         {
             string shownValue = healthAidText.Length > 40
-                ? healthAidText[..40] + "..."
+                ? healthAidText.Substring(0, 40) + "..."
                 : healthAidText;
-            rowErrors.Add($"saglik yardimi statusu '{shownValue}' gecersiz; 1-6 arasinda olmalidir");
+            rowErrors.Add($"sağlık yardımı statüsü '{shownValue}' geçersiz; 1-6 arasında olmalıdır");
         }
 
         if (rowErrors.Count > 0)
         {
-            errors.Add($"{rowNumber}. satir: {string.Join(", ", rowErrors)}.");
+            errors.Add($"{rowNumber}. satır: {string.Join(", ", rowErrors)}.");
             return null;
         }
 

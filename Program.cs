@@ -45,8 +45,6 @@ builder.Services.AddScoped<Ek16FieldExtractor>();
 builder.Services.AddScoped<DocumentFieldComparisonService>();
 builder.Services.AddScoped<StudentDatasetImportService>();
 builder.Services.AddScoped<Ek17Service>();
-// Süresi dolan geçici belgeleri temizleme servisini kullanıma hazırlama
-builder.Services.AddHostedService<PendingDocumentCleanupService>();
 
 // Oturum bilgilerini sunucu belleğinde tutma
 builder.Services.AddDistributedMemoryCache();

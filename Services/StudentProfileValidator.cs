@@ -18,12 +18,17 @@ public static class StudentProfileValidator
         @"[\p{L}]+\s*/\s*[\p{L}]+\s*$"
     };
 
-    public static readonly string[] Weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
-    public static readonly string[] WeekendDays = ["saturday", "sunday"];
+    public static readonly string[] Weekdays = { "monday", "tuesday", "wednesday", "thursday", "friday" };
+    public static readonly string[] WeekendDays = { "saturday", "sunday" };
 
-    public static string[] AllowedDaysFor(StudentProfileForm form) => form.Workplace?.Weekend == "E"
-        ? [.. Weekdays, .. WeekendDays]
-        : Weekdays;
+    public static string[] AllowedDaysFor(StudentProfileForm form)
+    {
+        if (form.Workplace?.Weekend == "E")
+        {
+            return Weekdays.Concat(WeekendDays).ToArray();
+        }
+        return Weekdays;
+    }
 
     public static string? ValidateInternshipDays(StudentProfileForm form)
     {

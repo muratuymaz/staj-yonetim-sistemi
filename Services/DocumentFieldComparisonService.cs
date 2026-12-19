@@ -39,11 +39,8 @@ public sealed class DocumentFieldComparisonService
         DocumentReadResult document,
         StudentProfileForm form)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        ArgumentNullException.ThrowIfNull(form);
-
         List<FieldComparisonResult> results = CompareDocumentFields(
-            ToProfile(document), ToProfile(form));
+            CreateComparisonProfile(document), CreateComparisonProfile(form));
         results.Add(CompareDate("InternshipStartDate", document.InternshipStartDate, form.InternshipStartDate));
         results.Add(CompareDate("InternshipEndDate", document.InternshipEndDate, form.InternshipEndDate));
         results.Add(CompareInternshipDays(document, form));
@@ -127,7 +124,7 @@ public sealed class DocumentFieldComparisonService
     {
         MatchCollection choices = Regex.Matches(value ?? "", @"(?<![\p{L}])([EH])(?![\p{L}])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return choices.Count == 0 ? NormalizeText(value) : choices[^1].Groups[1].Value.ToUpperInvariant();
+        return choices.Count == 0 ? NormalizeText(value) : choices[choices.Count - 1].Groups[1].Value.ToUpperInvariant();
     }
 
     // Hesaplanan staj günlerini belgeden okunan toplamla karşılaştırma
@@ -180,9 +177,7 @@ public sealed class DocumentFieldComparisonService
         DocumentReadResult document,
         TestStudent reference)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        ArgumentNullException.ThrowIfNull(reference);
-        return CompareReferenceFields(ToProfile(document), ToProfile(reference));
+        return CompareReferenceFields(CreateComparisonProfile(document), CreateComparisonProfile(reference));
     }
 
     // Öğrenci bilgilerini test veri setindeki kayıtla karşılaştırma
@@ -190,9 +185,7 @@ public sealed class DocumentFieldComparisonService
         Student student,
         TestStudent reference)
     {
-        ArgumentNullException.ThrowIfNull(student);
-        ArgumentNullException.ThrowIfNull(reference);
-        return CompareReferenceFields(ToProfile(student), ToProfile(reference));
+        return CompareReferenceFields(CreateComparisonProfile(student), CreateComparisonProfile(reference));
     }
 
     // Belge ve formdaki ortak alanları karşılaştırma
@@ -240,7 +233,7 @@ public sealed class DocumentFieldComparisonService
     }
 
     // Farklı modellerdeki ortak alanları karşılaştırma için hazırlama
-    private static ComparisonProfile ToProfile(DocumentReadResult value)
+    private static ComparisonProfile CreateComparisonProfile(DocumentReadResult value)
     {
         return new ComparisonProfile
         {
@@ -259,7 +252,7 @@ public sealed class DocumentFieldComparisonService
         };
     }
 
-    private static ComparisonProfile ToProfile(StudentProfileForm value)
+    private static ComparisonProfile CreateComparisonProfile(StudentProfileForm value)
     {
         return new ComparisonProfile
         {
@@ -278,7 +271,7 @@ public sealed class DocumentFieldComparisonService
         };
     }
 
-    private static ComparisonProfile ToProfile(Student value)
+    private static ComparisonProfile CreateComparisonProfile(Student value)
     {
         return new ComparisonProfile
         {
@@ -297,7 +290,7 @@ public sealed class DocumentFieldComparisonService
         };
     }
 
-    private static ComparisonProfile ToProfile(TestStudent value)
+    private static ComparisonProfile CreateComparisonProfile(TestStudent value)
     {
         return new ComparisonProfile
         {
@@ -516,12 +509,12 @@ public sealed class DocumentFieldComparisonService
 
         if (digits.Length == 12 && digits.StartsWith("90"))
         {
-            return digits[2..];
+            return digits.Substring(2);
         }
 
         if (digits.Length == 11 && digits.StartsWith("0"))
         {
-            return digits[1..];
+            return digits.Substring(1);
         }
 
         return digits;

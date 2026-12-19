@@ -105,14 +105,14 @@ public class WordDocumentReader : DocumentReader
     }
 }
 
-// PDF belgesini sayfa sayfa görsele çevirip Cloud Vision ile okuma
+// PDF belgesini sayfa sayfa görsele çevirip Azure Document Intelligence ile okuma
 public class PdfDocumentReader : DocumentReader
 {
-    private readonly CloudVisionReaderService visionReader;
+    private readonly AzureDocumentReaderService azureReader;
 
-    public PdfDocumentReader(CloudVisionReaderService visionReader)
+    public PdfDocumentReader(AzureDocumentReaderService azureReader)
     {
-        this.visionReader = visionReader;
+        this.azureReader = azureReader;
     }
 
     public override string[] Extensions
@@ -122,18 +122,18 @@ public class PdfDocumentReader : DocumentReader
 
     public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
     {
-        return visionReader.ReadPdfAsync(filePath, cancellationToken);
+        return azureReader.ReadPdfAsync(filePath, cancellationToken);
     }
 }
 
-// JPG, JPEG veya PNG görselini Cloud Vision ile okuma
+// JPG, JPEG veya PNG görselini Azure Document Intelligence ile okuma
 public class ImageDocumentReader : DocumentReader
 {
-    private readonly CloudVisionReaderService visionReader;
+    private readonly AzureDocumentReaderService azureReader;
 
-    public ImageDocumentReader(CloudVisionReaderService visionReader)
+    public ImageDocumentReader(AzureDocumentReaderService azureReader)
     {
-        this.visionReader = visionReader;
+        this.azureReader = azureReader;
     }
 
     public override string[] Extensions
@@ -143,6 +143,6 @@ public class ImageDocumentReader : DocumentReader
 
     public override Task<DocumentTextResult> ReadAsync(string filePath, CancellationToken cancellationToken)
     {
-        return visionReader.ReadImageAsync(filePath, cancellationToken);
+        return azureReader.ReadImageAsync(filePath, cancellationToken);
     }
 }

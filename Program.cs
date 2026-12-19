@@ -38,7 +38,7 @@ builder.Services.AddScoped<WordDocumentReader>();
 builder.Services.AddScoped<PdfDocumentReader>();
 builder.Services.AddScoped<ImageDocumentReader>();
 builder.Services.AddHttpClient();
-builder.Services.AddScoped<CloudVisionReaderService>();
+builder.Services.AddScoped<AzureDocumentReaderService>();
 builder.Services.AddScoped<GoogleFormSubmissionService>();
 builder.Services.AddScoped<DocumentReaderService>();
 builder.Services.AddScoped<Ek16FieldExtractor>();

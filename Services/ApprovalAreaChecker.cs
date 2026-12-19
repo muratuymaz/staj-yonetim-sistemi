@@ -1,5 +1,4 @@
 using System.Globalization;
-using Google.Cloud.Vision.V1;
 using SkiaSharp;
 
 namespace StajYonetimSistemi.Services;
@@ -34,14 +33,13 @@ public class ApprovalAreaChecker
     }
 
     // Görüntüdeki dört kontrolü yapma, alan bulunamazsa sonucu null bırakma
-    public ApprovalAreaResult Check(byte[] imageBytes, TextAnnotation annotation)
+    public ApprovalAreaResult Check(byte[] imageBytes, List<OcrWord> words)
     {
         ApprovalAreaResult result = new ApprovalAreaResult();
         using SKBitmap? image = SKBitmap.Decode(imageBytes);
-        if (image == null || annotation == null || annotation.Pages.Count != 1)
+        if (image == null)
             return result;
 
-        List<OcrWord> words = OcrWord.ReadWords(annotation.Pages[0]);
         OcrWord? studentHeading = FindHeading(words, "ÖĞRENCİNİN", "ONAYI");
         OcrWord? advisorHeading = FindHeading(words, "DANIŞMANI", "ONAYI");
         if (words.Count == 0)

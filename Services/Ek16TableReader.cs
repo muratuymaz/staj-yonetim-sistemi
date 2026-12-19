@@ -1,11 +1,10 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Google.Cloud.Vision.V1;
 using SkiaSharp;
 
 namespace StajYonetimSistemi.Services;
 
-// OCR kelimelerini tablo hücrelerine yerleştirip "BAŞLIK: değer" satırlarına çevirme
+// Azure tablo hücrelerini Ek-16 için "BAŞLIK: değer" satırlarına çevirme
 public static class Ek16TableReader
 {
     // Öğrenci bölümündeki başlıkları ve çıktı adlarını tanımlama
@@ -56,300 +55,26 @@ public static class Ek16TableReader
     // Mürekkep olup yazısı okunamayan hücre için işaret tanımlama
     public const string UnreadableInkMarker = "OKUNAMAYAN YAZI";
 
-    // Görüntüde bulunan yatay veya dikey bir tablo çizgisini tutma
-    private class TableLine
+    // Hücreleri tablo, satır ve sütun sırasıyla okuyup başlıkları sağındaki değerle eşleme
+    public static string? Read(byte[] imageBytes, List<OcrTableCell> cells)
     {
-        public int Position { get; set; }
-        public int Start { get; set; }
-        public int End { get; set; }
-
-        public TableLine(int position, int start, int end)
+        if (cells.Count == 0)
         {
-            Position = position;
-            Start = start;
-            End = end;
+            return null;
         }
-    }
 
-    // Dört çizgiyle çevrili bir tablo hücresini ve içindeki kelimeleri tutma
-    private class TableCell
-    {
-        public int Left { get; set; }
-        public int Right { get; set; }
-        public int Top { get; set; }
-        public int Bottom { get; set; }
-        public List<OcrWord> Words { get; set; } = new List<OcrWord>();
-        public string Text { get; set; } = "";
-    }
-
-    // Tabloyu okuyup alanları satır satır döndürme, belge düzeni tanınmazsa null döndürme
-    public static string? Read(byte[] imageBytes, TextAnnotation annotation)
-    {
         using SKBitmap? image = SKBitmap.Decode(imageBytes);
-        if (image == null || annotation == null || annotation.Pages.Count != 1)
-        {
-            return null;
-        }
-        if (image.Width < 768 || image.Height < 768 || (long)image.Width * image.Height > 20000000)
-        {
-            return null;
-        }
-
-        List<OcrWord> words = OcrWord.ReadWords(annotation.Pages[0]);
-        List<TableLine> horizontalLines = RemoveLinesThroughText(FindHorizontalLines(image), words);
-        List<TableLine> verticalLines = FindVerticalLines(image);
-        List<TableCell> cells = PlaceWordsInCells(words, horizontalLines, verticalLines);
-        foreach (TableCell cell in cells)
-        {
-            cell.Text = ReadCellText(cell);
-        }
-
-        return CreateOutput(cells, image, verticalLines);
-    }
-
-    // Pikselin çizgi olacak kadar koyu olup olmadığına bakma
-    private static bool IsDark(SKBitmap image, int x, int y)
-    {
-        SKColor color = image.GetPixel(x, y);
-        return color.Alpha > 128 && color.Red < 215 && color.Green < 215 && color.Blue < 215;
-    }
-
-    // İnce çizgi iki piksele yayılabildiği için yandaki piksele de bakma
-    private static bool IsLineDark(SKBitmap image, int x, int y, bool vertical)
-    {
-        if (IsDark(image, x, y))
-            return true;
-        if (vertical)
-            return x + 1 < image.Width && IsDark(image, x + 1, y);
-        return y + 1 < image.Height && IsDark(image, x, y + 1);
-    }
-
-    // Her satırda sayfa genişliğinin yaklaşık %5'inden uzun koyu çizgileri bulma
-    private static List<TableLine> FindHorizontalLines(SKBitmap image)
-    {
-        List<TableLine> lines = new List<TableLine>();
-        for (int y = 0; y < image.Height; y++)
-        {
-            int start = -1;
-            int gaps = 0;
-            for (int x = 0; x < image.Width; x++)
-            {
-                if (IsLineDark(image, x, y, false))
-                {
-                    if (start < 0)
-                    {
-                        start = x;
-                    }
-                    gaps = 0;
-                }
-                else if (start >= 0)
-                {
-                    // İki piksele kadar boşluğu çizginin kopmuş kısmı sayma
-                    gaps++;
-                    if (gaps > 2)
-                    {
-                        int end = x - gaps;
-                        if (end - start > image.Width * 0.055)
-                        {
-                            lines.Add(new TableLine(y, start, end));
-                        }
-                        start = -1;
-                        gaps = 0;
-                    }
-                }
-            }
-        }
-        return lines;
-    }
-
-    // Yazının içinden geçen yatay çizgileri tablo çizgisi saymama
-    private static List<TableLine> RemoveLinesThroughText(List<TableLine> lines, List<OcrWord> words)
-    {
-        List<TableLine> tableLines = new List<TableLine>();
-        foreach (TableLine line in lines)
-        {
-            int coveredLength = 0;
-            foreach (OcrWord word in words)
-            {
-                bool crossesWord = line.Position > word.Top && line.Position < word.Bottom;
-                int overlap = Math.Min(line.End, word.Right) - Math.Max(line.Start, word.Left);
-                if (crossesWord && overlap > 0)
-                {
-                    coveredLength += overlap;
-                }
-            }
-
-            if (coveredLength * 2 < line.End - line.Start)
-            {
-                tableLines.Add(line);
-            }
-        }
-        return tableLines;
-    }
-
-    // Her sütunda sayfa yüksekliğinin yaklaşık %1'inden uzun koyu çizgileri bulma
-    private static List<TableLine> FindVerticalLines(SKBitmap image)
-    {
-        List<TableLine> lines = new List<TableLine>();
-        for (int x = 0; x < image.Width; x++)
-        {
-            int start = -1;
-            int gaps = 0;
-            for (int y = 0; y < image.Height; y++)
-            {
-                if (IsLineDark(image, x, y, true))
-                {
-                    if (start < 0)
-                    {
-                        start = y;
-                    }
-                    gaps = 0;
-                }
-                else if (start >= 0)
-                {
-                    gaps++;
-                    if (gaps > 2)
-                    {
-                        int end = y - gaps;
-                        if (end - start > image.Height * 0.012)
-                        {
-                            lines.Add(new TableLine(x, start, end));
-                        }
-                        start = -1;
-                        gaps = 0;
-                    }
-                }
-            }
-        }
-        return lines;
-    }
-
-    // Her kelimeyi en yakın çizgilerle çevrili hücreye koyma
-    private static List<TableCell> PlaceWordsInCells(List<OcrWord> words, List<TableLine> horizontalLines,
-        List<TableLine> verticalLines)
-    {
-        List<TableCell> cells = new List<TableCell>();
-        foreach (OcrWord word in words)
-        {
-            int centerX = (word.Left + word.Right) / 2;
-
-            // İki yana yaslı metinde sağ çizgiye değen son kelimeyi hücrede tutma
-            int touch = 4;
-
-            TableLine? top = null;
-            TableLine? bottom = null;
-            foreach (TableLine line in horizontalLines)
-            {
-                if (line.Start > centerX || line.End < centerX)
-                {
-                    continue;
-                }
-                if (line.Position < word.Top && (top == null || line.Position > top.Position))
-                {
-                    top = line;
-                }
-                if (line.Position > word.Bottom && (bottom == null || line.Position < bottom.Position))
-                {
-                    bottom = line;
-                }
-            }
-            if (top == null || bottom == null)
-            {
-                continue;
-            }
-
-            // Hücre kenarını boydan boya uzanan çizgilerden seçme, kısa çizgileri saymama
-            int coverTop = top.Position + 4;
-            int coverBottom = bottom.Position - 4;
-            TableLine? left = null;
-            TableLine? right = null;
-            foreach (TableLine line in verticalLines)
-            {
-                if (line.Start > coverTop || line.End < coverBottom)
-                {
-                    continue;
-                }
-                if (line.Position < word.Left && (left == null || line.Position > left.Position))
-                {
-                    left = line;
-                }
-                if (line.Position > word.Right - touch && (right == null || line.Position < right.Position))
-                {
-                    right = line;
-                }
-            }
-            if (left == null || right == null)
-            {
-                continue;
-            }
-
-            TableCell cell = FindOrAddCell(cells, left.Position, right.Position, top.Position, bottom.Position);
-            cell.Words.Add(word);
-        }
-        return cells;
-    }
-
-    // Kenarları birkaç piksel farklı bulunan aynı hücreyi tek hücre sayma
-    private static TableCell FindOrAddCell(List<TableCell> cells, int left, int right, int top, int bottom)
-    {
-        foreach (TableCell cell in cells)
-        {
-            if (Math.Abs(cell.Left - left) <= 4 && Math.Abs(cell.Right - right) <= 4 &&
-                Math.Abs(cell.Top - top) <= 4 && Math.Abs(cell.Bottom - bottom) <= 4)
-            {
-                return cell;
-            }
-        }
-
-        TableCell newCell = new TableCell { Left = left, Right = right, Top = top, Bottom = bottom };
-        cells.Add(newCell);
-        return newCell;
-    }
-
-    // Hücredeki kelimeleri satır satır, soldan sağa birleştirme
-    private static string ReadCellText(TableCell cell)
-    {
-        string value = "";
-        foreach (List<OcrWord> row in OcrWord.GroupIntoRows(cell.Words, 4))
-        {
-            List<OcrWord> words = row.OrderBy(item => item.Left).ToList();
-            for (int index = 0; index < words.Count; index++)
-            {
-                if (value == "")
-                {
-                    value = words[index].Text;
-                }
-                else if (index == 0 && IsSplitAddress(value, words[index].Text))
-                {
-                    // Önceki satır bir e-posta/web adresinin ortasında bittiyse boşluksuz devam etme
-                    value += words[index].Text;
-                }
-                else
-                {
-                    value += " " + words[index].Text;
-                }
-            }
-        }
-
-        // E-posta ve web adreslerinde OCR'ın "@" ve "." çevresine koyduğu boşlukları silme
-        value = Regex.Replace(value, @"\s*([@.])\s*", "$1");
-        return value.Trim();
-    }
-
-    // Her başlığı sağındaki değerle "BAŞLIK: değer" olarak yazma
-    private static string? CreateOutput(List<TableCell> cells, SKBitmap image, List<TableLine> verticalLines)
-    {
         List<string> output = new List<string>();
         bool inWorkplace = false;
         bool inEmployer = false;
 
-        foreach (TableCell cell in cells.OrderBy(item => item.Top).ThenBy(item => item.Left))
+        foreach (OcrTableCell cell in cells.OrderBy(item => item.Table).ThenBy(item => item.Row).ThenBy(item => item.Column))
         {
-            string label = NormalizeLabel(cell.Text);
+            string label = NormalizeLabel(CleanText(cell.Text));
             string? canonical;
 
             // İlk "ADI" hücresini işyeri, "ADI SOYADI" hücresini işveren bölümü sayma
-            if ((label == "ADI" || label == "ADİ") && !inWorkplace)
+            if (label == "ADI" && !inWorkplace)
             {
                 inWorkplace = true;
                 output.Add("SAĞLIK YARDIM STATÜSÜ");
@@ -380,15 +105,11 @@ public static class Ek16TableReader
                 continue;
             }
 
-            TableCell? valueCell = FindValueCell(cells, cell);
-            string value = "";
-            if (valueCell != null)
+            OcrTableCell? valueCell = FindValueCell(cells, cell);
+            string value = valueCell == null ? "" : CleanText(valueCell.Text);
+            // Yazı bulunamayan ama mürekkep olan hücreye işaret koyma
+            if (value.Length == 0 && valueCell != null && image != null && HasInk(image, valueCell))
             {
-                value = valueCell.Text;
-            }
-            else if (HasInkRightOf(image, cell, verticalLines))
-            {
-                // Yazı bulunamayan ama mürekkep olan hücreye işaret koyma
                 value = UnreadableInkMarker;
             }
             output.Add(canonical + ": " + value);
@@ -402,108 +123,56 @@ public static class Ek16TableReader
         return string.Join(Environment.NewLine, output);
     }
 
-    // Satır sonunun bölünmüş e-posta veya web adresi olup olmadığına bakma
-    private static bool IsSplitAddress(string textSoFar, string nextWord)
+    // Aynı tablo ve satırda, başlığın hemen sağındaki sütunda duran hücreyi bulma
+    private static OcrTableCell? FindValueCell(List<OcrTableCell> cells, OcrTableCell labelCell)
     {
-        if (nextWord.Length == 0 || !char.IsLower(nextWord[0]))
-            return false;
-
-        string lastWord = textSoFar.Substring(textSoFar.LastIndexOf(' ') + 1);
-        return lastWord.Contains('@') ||
-               lastWord.StartsWith("www", StringComparison.OrdinalIgnoreCase) ||
-               Regex.IsMatch(lastWord, @"\.\p{Ll}+$");
-    }
-
-    // Başlığı büyük harfe çevirip "Å" hatasını ve sondaki noktayı düzeltme
-    private static string NormalizeLabel(string text)
-    {
-        string label = text.ToUpper(TurkishCulture).Replace('Å', 'Â');
-        label = Regex.Replace(label, @"\s*-\s*", "-");
-        label = Regex.Replace(label, @"\s*/\s*", "/");
-        return label.TrimEnd('.', ':', ' ');
-    }
-
-    // Öğrenci bölümündeki başlığı tanıma
-    private static string? FindStudentLabel(string label)
-    {
-        // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesine bakma
-        if (label.Contains("E-POSTA") && label.Contains("TELEFON"))
+        int nextColumn = labelCell.Column + labelCell.ColumnSpan;
+        foreach (OcrTableCell cell in cells)
         {
-            return "E-POSTA ADRESİ/TELEFON NO";
-        }
-        if (label.Contains("KİMLİK NO") && label.Contains("UYRUĞU"))
-        {
-            return "T.C. KİMLİK NO/UYRUĞU";
-        }
-        if (label.StartsWith("DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI"))
-        {
-            return "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI";
-        }
-        if (StudentLabels.ContainsKey(label))
-        {
-            return StudentLabels[label];
-        }
-        return null;
-    }
-
-    // Staj yapılan yer bölümündeki başlığı tanıma
-    private static string? FindWorkplaceLabel(string label)
-    {
-        // Eski ve yeni şablondaki yurt dışı staj başlığını birlikte tanıma
-        if (label.StartsWith("YURTDIŞI STAJ"))
-        {
-            return "YURTDIŞI STAJIMI";
-        }
-        foreach (string start in WorkplaceLabelStarts)
-        {
-            if (label.StartsWith(start))
+            if (cell.Table == labelCell.Table && cell.Row == labelCell.Row && cell.Column == nextColumn)
             {
-                return start;
+                return cell;
             }
         }
-        if (WorkplaceLabels.ContainsKey(label))
-        {
-            return WorkplaceLabels[label];
-        }
         return null;
     }
 
-    // İşveren kısmının doluluğu için işveren bölümündeki başlığı tanıma
-    private static string? FindEmployerLabel(string label)
+    // Hücre metnindeki işaret kutusu etiketlerini atıp alt satıra taşan değeri birleştirme
+    private static string CleanText(string text)
     {
-        if (label.StartsWith("GÖREV"))
+        string cleaned = text.Replace(":selected:", "").Replace(":unselected:", "");
+        string result = "";
+        foreach (string part in cleaned.Split('\n'))
         {
-            return "GÖREV/UNVANI";
-        }
-        if (EmployerLabels.ContainsKey(label))
-        {
-            return EmployerLabels[label];
-        }
-        return null;
-    }
-
-    // Başlığın sağındaki değer hücresinde mürekkep olup olmadığını kontrol etme
-    private static bool HasInkRightOf(SKBitmap image, TableCell labelCell, List<TableLine> verticalLines)
-    {
-        int right = -1;
-        foreach (TableLine line in verticalLines)
-        {
-            bool coversRow = line.Start <= labelCell.Top + 4 && line.End >= labelCell.Bottom - 4;
-            if (coversRow && line.Position > labelCell.Right + 2 && (right == -1 || line.Position < right))
+            string line = part.Trim();
+            if (line.Length == 0)
             {
-                right = line.Position;
+                continue;
+            }
+            if (result.Length == 0)
+            {
+                result = line;
+            }
+            // "staj@ornek-" + "bilisim.invalid" gibi satır sonunda bölünmüş adresi boşluksuz birleştirme
+            else if ((result.EndsWith('-') && char.IsLower(line[0])) || IsSplitAddress(result, line))
+            {
+                result += line;
+            }
+            else
+            {
+                result += " " + line;
             }
         }
-        if (right == -1)
-        {
-            return false;
-        }
+        return result;
+    }
 
-        // Hücre kenarlarındaki çizgileri saymamak için her kenardan biraz içeride kalma
-        int left = labelCell.Right + 5;
-        int top = labelCell.Top + 5;
-        int bottom = labelCell.Bottom - 5;
-        right = right - 5;
+    // Değer hücresinin kenarlarından içeride mürekkep olup olmadığına bakma
+    private static bool HasInk(SKBitmap image, OcrTableCell cell)
+    {
+        int left = Math.Max(0, cell.Left + 5);
+        int top = Math.Max(0, cell.Top + 5);
+        int right = Math.Min(image.Width, cell.Right - 5);
+        int bottom = Math.Min(image.Height, cell.Bottom - 5);
         if (right <= left || bottom <= top)
         {
             return false;
@@ -528,19 +197,116 @@ public static class Ek16TableReader
         return inkCount >= 15 && inkCount > area * 0.005;
     }
 
-    // Başlık hücresinin hemen sağında, aynı satırda duran değer hücresini bulma
-    private static TableCell? FindValueCell(List<TableCell> cells, TableCell labelCell)
+    // Satır sonunun bölünmüş e-posta veya web adresi olup olmadığına bakma
+    private static bool IsSplitAddress(string textSoFar, string nextWord)
     {
-        TableCell? valueCell = null;
-        foreach (TableCell cell in cells)
+        if (nextWord.Length == 0 || !char.IsLower(nextWord[0]))
+            return false;
+
+        string lastWord = textSoFar.Substring(textSoFar.LastIndexOf(' ') + 1);
+        return lastWord.Contains('@') ||
+               lastWord.StartsWith("www", StringComparison.OrdinalIgnoreCase) ||
+               Regex.IsMatch(lastWord, @"\.\p{Ll}+$");
+    }
+
+    // Başlığı büyük harfe çevirip "Å" hatasını, sondaki noktayı ve İ/I farkını düzeltme
+    private static string NormalizeLabel(string text)
+    {
+        string label = text.ToUpper(TurkishCulture).Replace('Å', 'Â').Replace('İ', 'I');
+        label = Regex.Replace(label, @"\s*-\s*", "-");
+        label = Regex.Replace(label, @"\s*/\s*", "/");
+        return label.TrimEnd('.', ':', ' ');
+    }
+
+    // Öğrenci bölümündeki başlığı tanıma
+    private static string? FindStudentLabel(string label)
+    {
+        // OCR "/" işaretini atlayabildiği için iki kelimenin geçmesine bakma
+        if (label.Contains(Fold("E-POSTA")) && label.Contains(Fold("TELEFON")))
         {
-            bool sameRow = Math.Abs(cell.Top - labelCell.Top) <= 3 && Math.Abs(cell.Bottom - labelCell.Bottom) <= 3;
-            bool rightNext = cell.Left >= labelCell.Right && cell.Left - labelCell.Right <= 6;
-            if (sameRow && rightNext && (valueCell == null || cell.Left < valueCell.Left))
+            return "E-POSTA ADRESİ/TELEFON NO";
+        }
+        if (label.Contains(Fold("KİMLİK NO")) && label.Contains(Fold("UYRUĞU")))
+        {
+            return "T.C. KİMLİK NO/UYRUĞU";
+        }
+        if (label.StartsWith(Fold("DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI")))
+        {
+            return "DAHA ÖNCE YAPTIĞI STAJ GÜN SAYISI";
+        }
+        if (FindKey(StudentLabels, label) != null)
+        {
+            return StudentLabels[FindKey(StudentLabels, label)!];
+        }
+        return null;
+    }
+
+    // Staj yapılan yer bölümündeki başlığı tanıma
+    private static string? FindWorkplaceLabel(string label)
+    {
+        // Eski ve yeni şablondaki yurt dışı staj başlığını birlikte tanıma
+        if (label.StartsWith(Fold("YURTDIŞI STAJ")))
+        {
+            return "YURTDIŞI STAJIMI";
+        }
+        foreach (string start in WorkplaceLabelStarts)
+        {
+            if (label.StartsWith(Fold(start)))
             {
-                valueCell = cell;
+                return start;
             }
         }
-        return valueCell;
+        if (FindKey(WorkplaceLabels, label) != null)
+        {
+            return WorkplaceLabels[FindKey(WorkplaceLabels, label)!];
+        }
+        return null;
     }
+
+    // İşveren kısmının doluluğu için işveren bölümündeki başlığı tanıma
+    private static string? FindEmployerLabel(string label)
+    {
+        if (label.StartsWith(Fold("GÖREV")))
+        {
+            return "GÖREV/UNVANI";
+        }
+        if (FindKey(EmployerLabels, label) != null)
+        {
+            return EmployerLabels[FindKey(EmployerLabels, label)!];
+        }
+        return null;
+    }
+
+    // Karşılaştırmada İ ile I'yı aynı saymak için İ harflerini I yapma
+    private static string Fold(string text)
+    {
+        return text.Replace('İ', 'I');
+    }
+
+    // Sözlükte İ/I farkını yok sayarak başlığa karşılık gelen anahtarı bulma
+    private static string? FindKey(Dictionary<string, string> labels, string label)
+    {
+        foreach (string key in labels.Keys)
+        {
+            if (Fold(key) == label)
+            {
+                return key;
+            }
+        }
+        return null;
+    }
+}
+
+// Azure'un bulduğu bir tablo hücresinin yerini ve metnini tutma
+public class OcrTableCell
+{
+    public int Table { get; set; }
+    public int Row { get; set; }
+    public int Column { get; set; }
+    public int ColumnSpan { get; set; } = 1;
+    public string Text { get; set; } = "";
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Right { get; set; }
+    public int Bottom { get; set; }
 }

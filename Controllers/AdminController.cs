@@ -164,13 +164,13 @@ namespace StajYonetimSistemi.Controllers
                 documentId = hasReviewableDocument ? document?.Id : null,
                 documentName = hasReviewableDocument ? document?.OriginalFileName : null,
                 documentStatus = statusText,
-                profileStatusText = GetProfileStatusText(document, reference != null),
+                profileStatusText = GetProfileStatusText(document, reference != null, referenceMatches),
                 referenceComparisons,
                 documentComparisons,
                 engineerCountRule,
                 documentRules,
                 canApproveProfile = profileIsReviewing && referenceMatches,
-                canRequestCorrection = profileIsReviewing && reference != null && !referenceMatches,
+                canRequestCorrection = profileIsReviewing,
                 canComplete,
                 googleFormSubmitted = document?.GoogleFormSubmitted ?? false,
                 absentDays = document?.AbsentDays ?? ""
@@ -189,15 +189,18 @@ namespace StajYonetimSistemi.Controllers
             if (review.FormRecord?.Status != DocumentStatus.ProfileReviewing)
                 return Conflict("Admin incelemesinde olan bir bilgi formu bulunamadı.");
 
-            if (review.Reference == null || !AllFieldsMatch(review.Comparisons))
-                return Conflict("Bilgi formu CSV referansıyla eşleşmeden onaylanamaz.");
+            // Bilgilerin doğruluğu CSV ile sağlandığı için eşleşmeden onaylamama (şartname 4.3)
+            if (review.Reference == null)
+                return Conflict("Bu öğrencinin CSV kaydı bulunamadı. Önce Test Veri Seti'nden ekleyin veya öğrenciden düzeltme isteyin.");
+            if (!AllFieldsMatch(review.Comparisons))
+                return Conflict("Bilgi formu CSV kaydıyla uyuşmuyor. Öğrenciden düzeltme isteyin.");
 
             review.FormRecord.Status = DocumentStatus.ProfileApproved;
             await database.SaveChangesAsync(cancellationToken);
             return Ok(new { message = "Öğrenci bilgi formu onaylandı." });
         }
 
-        // CSV referansıyla uyuşmayan form için öğrenciden düzeltme isteme
+        // CSV verilmezse veya uyuşmazsa akış kilitlenmesin diye her durumda düzeltme isteme
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RequestProfileCorrection(
@@ -210,12 +213,6 @@ namespace StajYonetimSistemi.Controllers
 
             if (review.FormRecord?.Status != DocumentStatus.ProfileReviewing)
                 return Conflict("Admin incelemesinde olan bir bilgi formu bulunamadı.");
-
-            if (review.Reference == null)
-                return Conflict("Öğrenci numarasıyla eşleşen CSV referansı bulunamadı.");
-
-            if (AllFieldsMatch(review.Comparisons))
-                return Conflict("Formdaki alanlar CSV referansıyla eşleşiyor; düzeltme istenemez.");
 
             review.FormRecord.Status = DocumentStatus.ProfileNeedsCorrection;
             await database.SaveChangesAsync(cancellationToken);
@@ -647,10 +644,12 @@ namespace StajYonetimSistemi.Controllers
             };
         }
 
-        private static string GetProfileStatusText(Document? document, bool referenceFound)
+        private static string GetProfileStatusText(Document? document, bool referenceFound, bool referenceMatches)
         {
             if (document?.Status == DocumentStatus.ProfileReviewing && !referenceFound)
-                return "CSV referansı bulunamadı; form onaylanamıyor.";
+                return "CSV'de bu öğrencinin kaydı bulunamadı. Önce Test Veri Seti'nden ekleyin veya öğrenciden düzeltme isteyin.";
+            if (document?.Status == DocumentStatus.ProfileReviewing && !referenceMatches)
+                return "Bilgi formu CSV kaydıyla uyuşmuyor. Uyuşmayan alanları kontrol edip öğrenciden düzeltme isteyin.";
 
             return document?.Status switch
             {

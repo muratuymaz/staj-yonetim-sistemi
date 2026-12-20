@@ -16,14 +16,16 @@ public static class IdentityNumberValidator
         string normalizedNationality = new(nationality
             .Where(char.IsLetterOrDigit)
             .ToArray());
-        normalizedNationality = normalizedNationality.ToUpperInvariant();
+        // "Yabancı" yazımındaki Türkçe ı harfi büyütülünce I olsun diye önce i yapma
+        normalizedNationality = normalizedNationality.Replace('ı', 'i').ToUpperInvariant();
 
         if (normalizedNationality == "TC")
         {
             return identityNumber[0] != '0';
         }
 
-        if (normalizedNationality is "FOREIGN" or "YABANCI" or "YABANCIUYRUKLU")
+        if (normalizedNationality == "FOREIGN" || normalizedNationality == "YABANCI" ||
+            normalizedNationality == "YABANCIUYRUKLU")
         {
             return identityNumber.StartsWith("99", StringComparison.Ordinal);
         }
